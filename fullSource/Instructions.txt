@@ -1,0 +1,49 @@
+Since this webextension has not yet been signed by Mozilla, Apple or Google, the only secure way to run this extension is to run it in debug mode:
+
+FIREFOX
+
+0.) Be sure to have the latest version of the browser installed.
+1.) Extract this zip archive somewhere into your home folder.
+2.) Open firefox, enter "about:debugging" into the address bar, and press enter. This will take you to the debug page where you can temporarily load extensions.
+3.) Click on "Load Temporary Add-on". In the opening dialog, navigate to the path where you have extracted this zip archive and enter the subpath "BibItNow". Inside this subpath, select the file "manifest.json" and click on "Open".
+4.) If everything works fine, you should now see a caligraphic "B" in your browser extension toolbar. To use this extension, simply click this icon.
+5.) Go to the regular addons page of firefox (e.g., by typing about:addons into the address bar and pressing enter), and click on "More..." under "BibItNow!" to see a description and feature list of this extension.
+6.) Note that in this debug mode, you will unfornately have to repeat step 2 - 4 everytime you restart your browser. The extension preferences are nevertheless saved in the browser cache, so you do not have to reset them until you delete the browser cache.
+
+If it is not working: It could be related to outdated extension settings. Once the extension is installed, enter "about:addons" into the address bar to get to the extension page. There, remove the "BibItNow" extension and then COMPLETELY CLOSE (the "x" on MacOS is not enough, you must terminate the programme) your browser. This should clear all extension related settings. Finally, start again from step 2.)
+
+CHROME/CHROMIUM
+
+0.) Be sure to have the latest version of the browser installed.
+1.) Extract this zip archive somewhere into your home folder.
+2.) Open chrome, enter "chrome://extensions" into the address bar, and press enter. This will take you to the extension page where you can load extensions in developer mode.
+3.) Check the checkbox "Developer mode"
+4.) Now click on "Load unpacked extension...".
+5.) Navigate to where you extracted the archive. Click once on the folder "BibItNowChrome" and then click "Open".
+6.) This should do it.
+
+If it is not working: It could be related to outdated extension settings. Once the extension is installed, enter "chrome://extensions" into the address bar to get to the extension page. There, remove the "BibItNow" extension and then COMPLETELY CLOSE (the "x" on MacOS is not enough, you must terminate the programme) your browser. This should clear all extension related settings. Finally, start again from step 2.)
+
+OPERA
+
+0.) Be sure to have the latest version of the browser installed. For versions earlier than 43, the popup does not render properly on MacOS!
+1.) Extract this zip archive somewhere into your home folder.
+2.) Open Opera, enter "chrome://extensions" into the address bar, and press enter. This will take you to the extension page where you can load extensions in developer mode.
+3.) Press the "Developer mode" button.
+4.) Now click on "Load unpacked extension...".
+5.) Navigate to where you extracted the archive. Click once on the folder "BibItNowOpera" and then click "Open".
+6.) This should do it.
+
+If it is not working: It could be related to outdated extension settings. Once the extension is installed, enter "chrome://extensions" into the address bar to get to the extension page. There, remove the "BibItNow" extension and then COMPLETELY CLOSE (the "x" on MacOS is not enough, you must terminate the programme) your browser. This should clear all extension related settings. Finally, start again from step 2.)
+
+SAFARI
+0.) Be sure to have the latest version of the browser installed.
+1.) Extract this zip archive somewhere into your home folder.
+2.) Open Safari, and enter the "Preferences".
+3.) In opening menu, click on "Advanced", and then check the checkbox "Show Develop menu in menu bar".
+4.) Now, leave the preferences, click on "Develop" in upper menu bar and then on "Show extension builder". Click on "Continue" in the following dialog.
+5.) Click on the "+" and then on "Add Extension...". Navigate to the directory where you have extracted the zip archive, click on "BibItNowSafari.safariextension", and then on "Select".
+6.) Click on "Install" and again on "Install". Put your user password and confirm.
+7.) Now, press reload, and the Extension should work.
+
+If it is not working: It could be related to outdated extension settings. In the extension builder, uninstall the extension and also remove it from the extension builder by selecting "BitItNow" and clicking on the "x" that appears when hovering over "BibItNow" in the left column. Then COMPLETELY CLOSE (the "x" on MacOS is not enough, you must terminate the programme) your browser to clear all extension related settings. Finally, start again from step 2.) (you can skip 3.) ).
