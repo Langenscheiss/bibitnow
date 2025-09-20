@@ -14,6 +14,11 @@ If it is not working: It could be related to outdated extension settings. Once t
 
 CHROME/CHROMIUM
 
+Pre-instructions, for Chrome v139 and later:
+A.) Open chrome, enter "chrome://flags" into the address bar, and press enter. This will take you to the flags configuration page where you can adjust the behaviour of Chrome.
+B.) Look for the flag named "Temporarily unexpire M139 flags" (tagged "#temporary-unexpire-flags-m137"). If it is present, enable it, and re-start Chrome.
+C.) Look for the flag named "Allow legacy extension manifest versions" (tagged "#allow-legacy-mv2-extensions"). Enable it, and re-start Chrome.
+
 0.) Be sure to have the latest version of the browser installed.
 1.) Extract this zip archive somewhere into your home folder.
 2.) Open chrome, enter "chrome://extensions" into the address bar, and press enter. This will take you to the extension page where you can load extensions in developer mode.
