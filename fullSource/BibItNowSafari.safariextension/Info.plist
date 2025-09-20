@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Author</key>
+	<string>Jens Schulenborg</string>
+	<key>Builder Version</key>
+	<string>11602.4.8.0.1</string>
+	<key>CFBundleDisplayName</key>
+	<string>BibItNow</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.aqpl.bibitnow</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.906</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>Chrome</key>
+	<dict>
+		<key>Database Quota</key>
+		<integer>10485760</integer>
+		<key>Global Page</key>
+		<string>background/background.html</string>
+		<key>Popovers</key>
+		<array>
+			<dict>
+				<key>Filename</key>
+				<string>popup/popup.html</string>
+				<key>Height</key>
+				<integer>510</integer>
+				<key>Identifier</key>
+				<string>BibItNow PopOver</string>
+				<key>Width</key>
+				<integer>700</integer>
+			</dict>
+		</array>
+		<key>Toolbar Items</key>
+		<array>
+			<dict>
+				<key>Identifier</key>
+				<string>BibItNowButton</string>
+				<key>Image</key>
+				<string>icons/icon-18.png</string>
+				<key>Include By Default</key>
+				<true/>
+				<key>Label</key>
+				<string>BibItNow!</string>
+				<key>Palette Label</key>
+				<string>BibItNow!</string>
+				<key>Popover</key>
+				<string>BibItNow PopOver</string>
+				<key>Tool Tip</key>
+				<string>Bib it now!</string>
+			</dict>
+		</array>
+	</dict>
+	<key>Content</key>
+	<dict>
+		<key>Scripts</key>
+		<dict>
+			<key>End</key>
+			<array>
+				<string>extractors/bib_meta.js</string>
+			</array>
+		</dict>
+	</dict>
+	<key>Description</key>
+	<string>Instantly creates a Bibtex, RIS, Endnote, APA, MLA or (B)Arnold S. bibliography item!</string>
+	<key>DeveloperIdentifier</key>
+	<string>0000000000</string>
+	<key>ExtensionInfoDictionaryVersion</key>
+	<string>1.0</string>
+	<key>Permissions</key>
+	<dict>
+		<key>Website Access</key>
+		<dict>
+			<key>Include Secure Pages</key>
+			<true/>
+			<key>Level</key>
+			<string>All</string>
+		</dict>
+	</dict>
+	<key>Website</key>
+	<string>https://aqpl.mc2.chalmers.se/PDSU</string>
+</dict>
+</plist>

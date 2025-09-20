@@ -1,0 +1,1062 @@
+version 0.906
+
+--Citation formats--
+* added option to turn on/off double brackets for abstracts in Bibtex format
+
+--Site-specific adjusters--
+* improved authors on Science
+
+version 0.905
+
+--General--
+* set minimum version to Firefox 57
+
+--Citation formats--
+* added option to turn on/off double brackets for titles in Bibtex format
+
+--Site-specific adjusters--
+* improved Sciencemag
+* improved title on Nature
+* improved DeGruyter books
+* improved right-left-mark recognition on Amazon
+* improved Ajas/Animbiosci
+* improved AAP
+* added arxiv-doi support for arXiv
+* added customizable fields "citation_download_content_type" and "citation_download_cookie" to set content type and cookie policy in dynamic citation request header
+
+--Meta extractor--
+* slightly improved issue/number and doi data detection
+* improved json/schema.org detection
+
+version 0.903
+
+--Parser--
+* added bibfields "container_title", "container_title_abbrev", and "editorIsTranslator" for CSL compatibility 
+
+--Format arrays/Format strings--
+* Better grouping: the bibfield identifier can now also be a format array itself. The parsed string output of this format array is treated exactly in the same way as the parsed string output of a single bibfield identified by its name or internal number. This means the output string is reduced by additional options, modified by regular expressions, treated as valid if it has finite length after reduction and application of regular expressions, and it is hidden from the final output if the hide flag is set. This vastly simplifies dynamic flow control with group matching, and allows for easier group pre/suffixing. It also enables applications of regular expressions to the output of entire groups of bibfields and constant strings, and not just to a single bibfield.
+* bib object can now have a "bibfield" attribute instead of the "bibfields" attribute. This is to clean the tree structure and syntax in case only one bibfield is queried.
+* newly exposed bibfields: "bibkey_default","collection_title","note","page_range","container_title","editorIsTranslator" (the last one is an empty dummy for now)
+
+
+version 0.902
+
+--Site-specific adjusters--
+* hotfix for dynamic citation on Nature.com
+
+version 0.901
+
+--General--
+* added PDF fallback mode. For Chrome based browsers and enabled publishers, BibItNow! obtains static citation data of an article viewed in pdf mode by instead fetching the data from a same-origin request to the corresponding abstract page. On Firefox, automatic background preloading of the abstract page is not possible because Firefox does not allow script injection in its pdf viewer. If automatic preloading is not possible or deactivated, BibItNow! instead offers the user the option to open the abstract page in a new tab. This should improve workflow when only the pdf is loaded or only the pdf link for the article is at hand (often applies to preprints on arxiv, biorxiv etc.). 
+
+--Popup--
+* Note and option to allowing cross-origin requests to citation-needed.springer.com now also appears after a failed citation export from springer.com and not just nature.com .
+
+--Option page--
+* moved "Automatic citation download" upwards
+* added option to enable or disable PDF fallback mode, and to enable or disable automatic abstract page loading in pdf fallback mode
+* updated text to indicate that cross-origin requests to citation-needed.springer.com also happen on springer.com
+
+--Parser--
+* improved white-space and format handling of date parser
+* brackets enclosing the entire abstract are now removed
+
+--Site-specific adjusters--
+* added support for pdf fallback mode to major publishers
+* added adjuster for Wolters Kluwer Lippincott Research
+* improved meta data extraction and type detection on IEEExplore
+* improved isbn and collection/conference detection on ACM
+* improved dynamic citation on DeGruyter
+* fixed meta data extraction and dynamic citation on JSTOR
+* fixed dynamic citation on NEJM
+* improved dynamic citation on Springer Link
+
+--Custom citation formats--
+* added Markdown version of MLA to the custom citation format folder on github (credits to sdbbs!)
+
+version 0.900
+
+--General--
+* completely removed mandatory host permission. Now, also citation-needed.springer.com is not requested upon install, but only once it is needed
+
+--Parser--
+* fixed setting domain country to "USA" for .com domains
+
+--Popup--
+* added a warning message when a cross-site request to citation-needed.springer.com is performed. This message also comes with the ability to allow this request
+* popup now properly recognizes when auto copy permission has been revoked via browser permission manager
+* fixed text area not scrolling to top in Firefox with automatic text selection
+* fixed reload button being deactivated when reselecting the same citation output format
+
+--Global option page--
+* Added option to allow cross-site requests to citation-needed.springer.com + option to turn on or off the related warning message in the popup
+* Upon reload, auto-copy to clipboard option is now properly recognized as enabled or disabled if setting changed via browser permission manager
+* Added example format string to bibkey customization showing how to mimick the Google Scholar bibkey style (thanks Miguel)
+
+version 0.899
+
+--Parser--
+* added most Penguin Random House imprints to list of publisher addresses
+* improved publisher address detection by taking into account the top level domain in order to prioritize address matches
+
+--Site specific adjusters--
+* added Canadian amazon
+
+--Custom citation formats/bibkey customizer
+* added instructions \L{} and \U{} in replacement string to convert groups defined in regular expression to lower case (\L)/upper case (\U). See example on option page!
+* fixed bug preventing arrays addressed with bibfield and options (e.g., via "authors, 0") to be stringified
+* added field domain_country containing the English country name corresponding to the top level domain 
+
+--Format strings/bibkey customizer
+* added support for curly-bracket quantifiers in regular expressions
+
+--Site-specific adjusters--
+* improved author name extraction on royal society publishing
+
+version 0.898
+
+--General--
+* added basic ability to determine book/collection publisher address based on input from fixed list and ISBN
+
+--Meta extractor--
+* added ability to access equal-domain iframes via prefselectors
+
+--Parser--
+* added isbn territory field detection
+* slightly improved citation type detection
+* slightly improved initial detection in author name parser
+
+--Citation-formats--
+* added publisher address fields to Bibtex, RIS, Endnote formats
+* fixed book chapter support for MLA and APA format
+
+--Custom citation formats--
+* exposed isbn_territory field
+* changed index out of bounds behavior for bibfield options to yield empty string
+* fixed bug in format application
+
+--Site-specific adjusters--
+* improved abstract extraction on amazon
+* fixed publisher on ACM Books
+* improved publisher and author name detection for books in wiley online library
+* improved author detection on Princeton University Press
+* enabled address extraction for various publishers/websites
+* fixed amazon book prefselector
+* book description on amazon is now detected as abstract/description field
+* fixed corporate author detection on wiki
+* improved publisher detection on google books
+* added adjuster for bookdepository
+* slight improved date extraction on Nature
+* fixed dynamic citation in German De Gruyter
+
+CREDITS: 
+Wiki Buchverlage, Wiki English publishers
+Deutscher Bildungsserver Buchverlage
+University of Leicester Publisher List
+
+version 0.897
+
+--Custom citation formats--
+* added MEDLINE/NBIB format on github
+
+--General--
+* added basic ability to distinguish between book and book chapters
+* added shortcut (Default: Alt+Q) to immediately trigger a dialogue for downloading the citation as file
+
+--Citation formats--
+* added language information to RIS/Endnote output
+* added option to insert bibkey as ID/Label to RIS/Endnote
+* fixed option for page number separation in Endnote format
+
+--Parser--
+* fixed a character replacement bug in converting publisher to journal if necessary
+* date parser now recognizes typical abbreviations for days in week and filters them out
+
+--Popup--
+* citation download now remembers default action on firefox if not triggered using the auto-download shortcut 
+(the latter case requires explicit confirmation on Firefox due to security reasons)
+* added visual cue indicating a citation downloaded by pressing on Download/Open link. This is tied to the global visual cue option
+
+--Site-specific adjusters--
+* enabled book chapter detection on several websites
+* improved journal title conversion to title case on webofscience/webofknowledge
+* improved date detection on mdpi
+* improved author formatting and keyword detection on scopus
+* improved author formatting and type detection on acm
+* improved book citations on IEEE
+* fixed dynamic citation download on OUP
+* improved meta extraction for princeton university press and spie digital library
+* fixed dynamic citation and improved static meta extraction on rsc
+
+--Meta extractor--
+* slightly improved date detection
+
+version 0.896
+
+--Parser--
+* fixed bug in author parser causing to incorrectly regard author as organization
+
+version 0.895
+
+--Site-specific adjusters--
+* fixed dynamic citation on de Gruyter
+* fixed books on Elsevier
+* improved author handling on bioRxiv/medRxiv
+* improved date, keyword and abstract detection on the book section of springer link
+
+--Parser--
+* slightly improved abstract parser
+* better handling of authors being or including the journal name
+* slightly improved decoder for html entities
+* improved date parser
+* improved parser for schema.org json linked-data 
+
+--Meta extractor--
+* added possibility to include JSON to POST requests for citation data
+* enabled abstracts extraction by default, setting an appropriate maximum default length
+* added experimental date detection within human readable website content
+
+--Global option page--
+* improved internal maintenance tool
+
+version 0.894
+
+--Parser--
+* missing accents/special characters in journal abbreviations are now attempted to be restored
+* massively extended and corrected list of fixed journal abbreviations with help of JabRef list and theta.ro list
+
+--Popup--
+* removed delay from auto copy 
+* implemented bandaid for popup losing focus and the citation text hence not highlighted when opened in Firefox on certain operating systems. The user now can click on the popup once and the text is rehighlighted if the popup has accidentally lost focus right after being opened
+* added option to enable autocopy of redirection link instead of citation text upon change of the redirection scheme
+* slightly optimized element arrangement and size towards specific browser appearance
+
+--Global option page--
+* added Disclaimers to auto copy option
+* added options to hide "Add/Remove format->" link for custom citation formats and the "Edit->" link for custom redireciton link schemes
+* moved all "hide link" options to the "Appearance and Navigation" section
+
+version 0.893
+
+--General--
+* added option to automatically copy the citation text output or redirection link depending on availability and configuration. The first time the user activates this option, the program needs to ask the user to grant the "writeClipboard" permission.
+
+--Site-specific adjusters--
+* improved author detection in new pubmed
+* improved abstract handling on sciencedirect
+
+version 0.892
+
+--Parser--
+* improved author name detection in case of ill placed "and" in raw meta data 
+* improved punctuation and latex conversion of author initials
+* fixed a bug in setting school if citation type is phdthesis
+
+--Citation formats--
+* added ability to configure how special, reserved characters are replaced by latex commands in Bibtex and Barnold S. format. One can choose between replacing all special characters, all non-letter characters, and no characters. The i,j dotless compatibility mode is also dependent on this option now
+* added option to Bibtex/Barnold S. format enabling to choose whether to replace in math mode or text mode or to keep compatibility to both
+* rearranged advanced option page of Bibtex format
+* added option to enable/disable wrapping multi-letter initials into a "\relax" command in Bibtex and Barnold S. format
+* added compatibility option to Bibtex enabling to replace "journal" field by "organization" if citation type is misc/online/both
+* OfficeXML custom format now also includes Jr./Sr. into author surname
+
+--Popup--
+* made option links/button more visible
+* changed "Custom->" button labeling to less ambiguous "Add/Remove format->" and "+ More settings" button labeling to more specific "+ Format settings"
+* textArea now also automarked if same citation format is selected and automark option activated
+
+--Global options--
+* added some text informing user that format specific options are accessed via the popup
+* added ability to set custom text highlight color (and not just background highlight color) for popup
+
+--Site specific adjusters--
+* fixed rapid communication indication on APS
+* fixed a crash in Nature site adjuster
+* fixed language on chinese amazon
+
+version 0.890
+
+--Site-specific adjusters--
+* added support for Mary Ann Liebert
+* full journal titles on RWTH publication server are now converted to title case
+* improved abstract on AIP
+* fixed abstracts on AnnualReviews
+* improved volume/issue detection on Ascopubs
+* fixed dynamic citation on bioone
+* fixed url and doi on biorxiv
+
+--Parser--
+* updated list of fixed journal abbreviations with parts of JabRef list
+* slightly improved journal abbreviation detection and formatting
+* improved surname detection
+* added "le" to surname signals
+* invalid urls in field citation_url are now only filtered out after preformatting stage
+* fixed url date format
+
+--Citation formats--
+* LatexLink now properly escapes characters in url
+
+--Internal--
+* further automated journal abbreviation update
+* implemented test tool for site adjusters. In the future, this allows maintenance to be performed with much less time consumption. This tool is not integrated into the release branch
+
+version 0.888
+
+--General--
+* fixed bug in Mozilla Firefox 76 causing the extension to get stuck on internal Firefox pages
+* fixed console being spammed with sendRemoveListener warnings in Firefox
+
+--Parser--
+* added abbreviation for SciPost Physics to list of fixed abbreviations
+* added "da" to surname signals
+
+--Popup--
+* text area is now also scrolled to top in Firefox if "Copy to clipboard" button is pressed
+
+--Workflow--
+* If global option dialogue is opened from a specific tab, and no tab switch occurs before global options are closed, the browser switches back to previously active tab if option page is closed. This behavior can be turned off in the global options menu
+
+--Site-specific adjusters--
+* Researchgate should now work better both when logged in and out
+
+version 0.887
+
+--Parser--
+* slightly improved URL parsing
+
+--Citation formats--
+* internally improved custom indentation of bibfields by tabs and spaces in bibtex output
+* added option to Barnold(S) enabling to force "et al." after first author if citation has more than a user-defined total amount of authors
+
+--Site-specific adjusters--
+* unresolvable DOIs from JSTOR are now removed
+* fixed link generation on arxiv in case no DOI is available
+
+version 0.886
+
+--Redirection schemes--
+* exposed several latex versions of bibfields: title_latex, authors_latex, journal_latex, journal_abbrev_latex, publisher_latex
+
+--Citation formats--
+* added custom formats to github allowing to immediately generate a latex or html href item of the website's url with the site's title as name
+* added option to set number of tabs and spaces used to indent bibfields in bibtex output
+* slightly inmproved styling of advanced options panel of Bibtex format
+* exposed several latex versions of bibfields: title_latex, authors_latex, journal_latex, journal_abbrev_latex, publisher_latex
+
+version 0.885
+
+--Parser--
+* improved title case converter
+
+--Icon--
+* added 128x128 pixel icon for Chrome version
+
+version 0.884
+--Site-specific adjusters--
+* title case conversion in Pubmed should now work properly
+
+version 0.883
+
+--Site-specific adjusters--
+* journal titles in Pubmed are now converted to title case most of the times (there might be some exotic names that are not properly converted)
+* added adjuster for cold spring harbor journals
+
+--Parser--
+* updated list of fixed journal abbreviations
+
+--Redirection schemes--
+* Improved default Google redirection to provide a google scholar search also if an eprint number is found
+* exposed eprint number
+
+--Custom citation formats--
+* exposed eprint number
+* added "Tag" to officeXML style
+
+version 0.882
+
+--Bibfields--
+* added language field. Accessible for prefselectors and in preformatting stage via "citation_language", in custom citaiton formats via "lang_full","lang_iso1","lang_iso2t","lang_iso2b","lang_iso3", and in bibtex format via optional bibfields "Language" and "Hyphenation", where the latter only accesses "lang_full".
+
+--Citation formats--
+* added optional bibfields "Language" and "Hyphenation" to bibtexs
+
+--Parser--
+* improved protection against html tags slipping through dynamically downloaded citations
+
+--Option page--
+* Added links to archive of custom citation formats and redirection schemes on github. Updated description of available citation data for redirection schemes and custom citation formats
+
+version 0.881
+
+--Format array--
+* fixed not applying multiple regular expressions correctly
+
+--Citation formats--
+* added office xml style as importable style to github
+* Importable citation formats can now have the formatSource property as a JSON array, and not as a string, to improve readability while writing styles
+
+--Popup--
+* Fixed advanced option page not always having the correct size for custom citation formats
+
+--Site-specific adjusters--
+* fixed Pubmed
+
+version 0.880
+
+--Citation formats--
+* added initial support for custom citation formats
+* added "urldate" field to bibtex, containing the access date in ISO format
+
+--Site-specific adjusters--
+* added site adjuster to royal society
+
+--Option page--
+* added panel to import,edit and export custom citation formats
+* added format array reference
+* fixed some small typos/inconsistencies
+
+--Popup--
+* Added "Custom->" button as a shortcut to the citation format customizer
+* Changed option links to bold-type, to make them more visible 
+
+version 0.864
+
+--Format Strings--
+* updated fix for not recognizing regexp without prefix and suffix
+
+version 0.863
+
+--Parser--
+* improved corporate author detection
+* improved list of fixed journal abbreviations
+* fixed character replacement of non-standard "i" in bibkey sanitizing
+* improved conversion for non-standard hyphens
+* added field for date in ISO format
+
+--Citation formats--
+* added option for "Bibtex" format to set "@online" instead of "@misc" as default citation type
+* added "date" field to "Bibtex" format (off by default, can be activated by checkbox in format options), containing the date in ISO format
+
+--Meta extractor--
+* slightly improved keyword extraction
+
+--Site-specific adjusters--
+* fixed ACM
+* fixed dynamic citation on springer link
+* added initial support for SciPost
+* added Rapid Communication "(R)" to APS journals
+
+--Option page--
+* fixed format string reference stating the field "month" as valid field despite being replaced by "month_full"
+
+--Format strings--
+* potential fix for not recognizing "||" connector when no separator "\" is present in string
+* potential fix for not recognizing regexp without prefix and suffix
+* fixed bug in format array parser
+
+version 0.862
+
+--Parser--
+* Updated list of journal abbreviations
+* improved obtaining journal abbreviations from list
+
+--Site-specific adjusters--
+* fixed various issues with Pubmed
+
+version 0.861
+
+--Redirection links--
+* Fixed DOI/URL scheme not staying selected after restarting browser
+
+version 0.86
+
+--Redirection links--
+* Added default scheme to generate Google Scholar link from doi or Google Books link from ISBN
+* Added bibfield "isbn_nodash" to obtain ISBN without hyphen/dash (often used in search engines)
+
+--Parser--
+* improved json schema detection for news websites
+* improved name separation in author parser
+
+--Format strings--
+* Added possibility to add regular expressions that postprocess obtained bibfield data, see reference on option page
+* updated documentation on option page
+
+--Site-specific adjusters--
+* added adjuster for Seattle Times, BBC
+* fixed a regexp-related crash on sciencedirect
+* improved adjuster for elsevier, sciencedirect
+* now adds "(R)" mark to pages-field for rapid communications on aps journals
+* improved author and date detection on Washington Post and New York Times
+
+
+version 0.854
+
+--General--
+* enhanced visibility of extension icon in dark themes (thanks to coskunkut)
+
+--Site-specific adjusters--
+* improved some adjusters (including springer)
+
+version 0.853
+
+--Site-specific adjusters--
+* improved adjuster for Nature, ACS, and various other websites
+
+--Ouput formats--
+* Added option to set page separator style (hyphen, dash, long dash, double hyphen, triple hyphen)
+
+--Parser--
+* slightly improved handling of '&' character
+
+version 0.852
+
+--Site-specific adjusters--
+* improved title for books on SpringerLink
+* added adjuster for github (get's author, repository name, and date of last update)
+* added ability to send body with dynamic citation download request via metaData["citation_download_requestbody"] in formatCitationLink function.
+* added adjuster for OSA Publishing
+
+--Output formats--
+* added option to force initials for first/middle names in Bibtex output
+
+--Parser--
+* improved journal abbreviation formatting
+
+version 0.851
+--Redirection links--
+* improved import and export (now choosing name of Scheme as filename)
+* shows options of last added scheme after import
+* now always shows currently selected scheme options on option page load
+* added example schemes to download, import and try (not implemented by default)
+
+version 0.85
+--Parser--
+* added Book schema to json linked data parser
+* improved date parser
+
+--Site-specific adjusters--
+* fixed many site adjusters
+* added site adjuster for Wiley shop
+
+--Manifest--
+* fixed unspecified style for browser_action
+
+--Redirection links--
+* Added export/import functions
+
+version 0.848
+
+--Parser--
+* fixed instances in which static meta data would be replaced by dynamically downloaded data containing only punctuation characters 
+* added German keywords "gmbh" and "zeitung" to corporate author detection
+* added "channel" as new bibfield. Helpful on Youtube. You can use this bibfield for the link generator, e.g., to find all videos of a channel on Youtube (Example format string: {!channel\https://www.youtube.com\/videos?sort=dd&flow=grid&view=0\} )
+* improved date parser 
+
+--Site-specific adjusters--
+* improved url matching and author extraction on IEEE
+* fixed bug in author formatting on Heise
+* added adjuster for Youtube
+* added keyword "#BINCorpAuthor" to force corporate author formatting. Simply add the keyword to any author in the semicolon separated list of authors available in metaData["citation_authors"]. The keyword itself will be removed from the author name.
+* added keyword "#BINMiscType" to force misc/online type. Simply set metaData["citation_type"] = "#BINMiscType" to force misc citation type. The keyword
+
+version 0.846
+
+--Omnibox--
+* fixed compatibility with Firefox 48
+
+version 0.845
+
+--Omnibox--
+* added ability to use omnibox for DOI. Simply type in "doi " and a valid doi, and the extension adds a default suggestion to the omnibox that opens the corresponding DOI link
+
+--Parser--
+* makes sure first name of author with available surname starts with capital letter
+* makes sure surname of author with available first name starts with capital letter if necessary, does not capitalize in case surname starts with connecting words such as "von,von,zu,de,del,..."
+* improved handling and sanitizing of non-ASCII punctuation and hyphen characters
+
+--Site-specific adjusters--
+* added adjuster for bioRxiv
+* fixed adjuster for new site of WorldScientific
+
+version 0.84
+
+--Meta extractor--
+* css-selector kernel now includes a meta[property=X] query after each meta[name=X] query 
+* css-selector kernel now always checking case insensitively where reasonable (thanks to CSS 4 support)
+* improved schema.org json extraction. Now, it extracts more than one json-ld script tag, and finally takes the data from the first to match a valid schema.
+
+--Parser--
+* improved date parsing in case the extracted date string contains both text and numbers
+* added keywords "editorial" and "news" to corporate author detection
+
+--Site-specific adjusters--
+* added adjusters for ResearchGate, SPIE digital library, O'Reilly
+* improved static data extraction on Wiley, ascopubs, aip, acs
+* short abstract for static extraction on Pubmed Central
+* improved author formatting on Heise
+
+--Citation formats--
+* added option to Bibtex/Barnold output to make dotless i (\i) and dotless j (\j) compatible with latest pdftex compiler
+
+--Options--
+* added "search article on GoogleScholar" example to redirection link schemes
+
+version 0.835
+
+--Citation formats--
+* improved mode-dependent special character command sequence for bibtex
+* added option to bibtex output to include journal title and abbreviation in biblatex style ("journaltitle" and "shortjournal") 
+
+--Site-specific adjusters--
+* rewrote sciencedirect book adjuster for new webpage
+* fixed date for books on Springer Link
+* fixed isbn on scopus
+* added adjuster for Science News Section
+* improved DOI fetch in Proquest, thanks to Proquest page finally becoming better
+* improved author and date detection on NYTimes
+* improved JPS site adjuster for JPS conference proceedings
+* improved dynamic citation on ingentaconnect
+* improved author extraction on IEEE Xplore
+* improved author detection on GenialLokal
+* improved abstract extraction on Bioone
+
+version 0.831
+
+--Options--
+* imroved global option page
+
+version 0.83
+
+--General--
+* implemented custom redirection link schemes using format strings
+* fixed options persistence in Safari version
+
+--Parser--
+* added conditional prefixes and suffixes to format strings. Prefixes and suffixes are added if bibfield referred to by identifier+options is non-empty.
+* added "hide bibfield" option to format string. Attach a question mark "?" to the bibfield identifier in order to hide the bibfield content from the formatted output. Useful with bibfield requirements or conditional prefixes, suffixes
+* refined html tag sanitizer. The system now keeps "<[0-9]" in tact, since this is not considered an html tag
+* changed format of parsed authors to be more compatible with format strings. Now, they always include first name and jr/sr, with the latter fields being empty strings -- and hence not shown -- if not available
+* fixed bug in applying format strings to citation data
+
+--Citation formats--
+* added option to Bibtex format to hide DOI if eprint number available. Default = show DOI.
+
+--Site-specific adjustors--
+* fixed dynamic citation on pubmed
+
+version 0.823
+
+--Options--
+* added ability to define replacement character for white space in custom bibkeys
+* added fields "journal_abbrev_nodot" and "month_number" for custom bibkeys
+
+--Site-specific adjusters--
+* minimal improvement to Web Of Science adjuster
+
+version 0.822
+
+--Citation formats--
+* added option to Bibtex format to display month in integer format (for biber etc.)
+
+--Options--
+* fixed default format string for bibkey customization
+
+version 0.821
+
+--General--
+* potentially fixed version number bug with autoupdate
+
+--Site-specific adjusters--
+* fixed abstracts on pubmed
+
+version 0.82
+
+--General--
+* changed format of this log
+
+--Parser--
+* added internal format string system
+* added general option to customize bibkeys using format strings
+* implemented first version of ld+json parser for schema.org formats. Probably buggy, to be extended and documented
+* improved journal abbreviation standardizer for journal titles with commata
+
+--Citation formats--
+* fixed spacing for bibfield IDs in RIS format to more compatibile standard (fixes import to various programs including Endnote, Mendeley, etc.)
+
+--Popup--
+* Fixed file download link on Chrome/Opera
+
+--Options--
+* Changed font size on general options page
+
+--Site-specific adjusters--
+* added citation_json bibfield to provide prefselector for ld+json source data
+* improved ISBN detection on JSTOR
+* added adjuster for heise.de and tagesschau.de
+* fixed adjuster for Wiley Online Library
+* various small fixes for site adjusters
+
+version 0.805
+
+--General--
+* fixed spelling of "adjustor" to the more commonly used "adjuster"
+* continued working on github documentation
+
+--Parser--
+* parser now better keeps ISSN and ISBN apart
+* better sanitizes ISSN numbers
+* fixed journal abbreviation not always being properly trimmed when obtained from lookup table
+* correction pass on dynamic citation availability
+
+--Site-specific adjusters--
+* introduced bibfield "citation_isbn" in a backwards-compatible way: you can still use the "citation_issn" bibfield to also process ISBN numbers, but "citation_isbn" will always be preferred for ISBN, and "citation_issn" for ISSN, if both are available!
+* added site adjuster for "JSTOR" and "Web Of Science". The latter is buggy, and does not support dynamic citation due to required cross-site xhr (it's not worth it to request extra permissions for one database!) 
+* strict type checking of arguments in prefselectors
+
+version 0.80a
+--General--
+* fixed remove URL scheme button being active when URL rewrite adjustor deactivated
+* fixed bug in period/hyphen insensitive URL matching
+* added global option to globally suppress URL in citation (useful when behind proxy, since proxy URLs have limited validity)
+
+--Parser--
+* added keywords to collaborative-author detection system
+* slightly improved handling of commata in journal abbreviation parser
+
+--Site-specific adjustors--
+* made dynamic citation more compatible with proxy servers which rewrite URLs
+* fixed URL matching scheme for british medical journal 
+
+version 0.80
+
+--General--
+* new URL matching system for site-specific adjustors, based on json, and minimizing chance of false positives
+* added global option to to tell the URL matcher whether you are behind a URL-renaming proxy server. If activated, the extension removes the user-specified proxy part from the URL to be matched. DOES NOT YET WORK WITH DYNAMIC CITATION!
+
+--Parser--
+* added keywords to collaborative-author detection system
+* made misc parser functional again (was broken after internal changes)
+* fixed date parser adding month/day without year/month
+* fixed date parser not recognizing "january" in Spanish
+* fixed shortened publisher name stating "U P" if full publisher contains ONLY the words "University|ies" and "Press"
+
+--Site-specific adjustors--
+* Added more detailed documentation to github repository
+* complete checkup pass on static data retreival for all currently available site adjustors => various minor fixes
+* Improved static author parsing and enabled rudimentary type detection on Scopus
+
+
+version 0.79
+
+--Parser--
+* improved collaboration detection in author parsing (now also checks if publisher provides name in comma separated form, and then corrects this format)
+* author parser corrects " -"-misprint (there are no names/initials with a space followed by a hyphen)
+* implemented shortened publisher and database information
+* removed incorrectly placed dot after "May" in access date
+* made full English month name and access date available to citation formats
+
+--Citation formats--
+* implemented MLA-style (8th edition) format
+* fixed behavior for collaboration authors in Barnold S. and APA
+* improved distinction between ISSN and ISBN in Bibtex format
+* improved date handling in APA format
+
+--Site-specific adjustors--
+* site adjustors now provide database information where possible
+* added flag to tell date parser if the date comes in yy(yy)-dd-mm or mm-dd-yy(yy) format
+* added adjustors for Washington Post, New York Times (thanks to Chris Ramos), RWTH Aachen publication server (supports theses, books, journal articles) and new Chalmers Research Portal
+* improved/fixed dynamic citation on ACM, ACS, Annual Reviews, NEJM, PubMed Central, PNAS, Scopus
+* improved static citation extraction for OUP, PubMed Central, Scopus
+
+
+PLANNED
+* continue beefing up github
+* Custom redirects
+* Improve journal abbreviations: A major clean up of the abbreviation lookup table is necessary. Furthermore, ISO abbreviations might be implemented as a fall-back or alternative to the lookup table.
+* Book chapters: Add book chapters as a new citation type.
+* Internal improvements and bugfixing: As always, a software can never be optimized enough!
+
+KNOWN ISSUES:
+- Color picker not properly supported on Safari (highlight color needs to be provided in RGB code!)
+- Web request security on Safari. Unfortunately, the non-standard Safari permission system forces to allow web request to be sent anywhere to make dynamic citation export requests possible. Since such requests are only sent if a site adjustor exists and queries a link to where the request should be sent, this is no issue unless the website itself provides a malicious cross-site download link. On all other browser that support the webextension API, web request security is enforced by a more flexible permission system.
+- Corrupted name of downloadable file on Safari. Sorry, but this is due to lack of support for download property in anchor elements. Why the hell, Apple???
+
+LEGACY CHANGELOG:
+
+2017-02-13: 
+- Initial release 0.1
+
+2017-02-14: 
+- Improved and updated journal abbreviation list.
+- Improved messaging
+- Ported to "Google Chrome". Man, this was a piece of cake :)
+
+2017-02-20: 0.15 Multibrowser
+- Fixed CSS to have consistent and correct popup element arrange on all browsers and operating systems.
+- Ported to "Safari". Was a bit more challenging to unify the code such that it works on all systems.
+
+2017-02-21: 0.16
+- Fixed another potential CSS problem in the popup.
+- Fixed author names not displaying with proper spaces.
+- Fixed unsupported manifest keys for Chrome and Opera.
+
+0.17
+
+2017-02-23:
+- Implemented per tab background caching.
+
+2017-02-24:
+- Caching for Safari
+- Better export link with Bibkey as name, and that should work on Safari, too!
+- Fixed name formatting for special characters
+- Fixed charset for downloadable files
+
+2017-02-25
+- Fixed caching for Safari
+- Semi fixed download link for Safari
+
+version 0.18
+
+2017-02-25
+- Implemented display options per filter
+- Revamped author formatting. It even works with "Willems van Beveren"!
+
+2017-02-26
+- Fixed script not working on Amazon
+- Implemented "Arnold S." filter
+- Fixed CSS errors
+- Fixed icon on Safari
+
+2017-02-28
+- Implemented "Barnold S." filter
+- Added function to generate initials for first names of authors, for the (B)Arnold S. filter
+- improved author first name initials formatting for bibentries for which only first name initials are available
+
+version 0.20 RC
+
+2017-03-01
+- Fixed compatibility issue with Firefox versions earlier than 50
+
+2017-03-02
+- Improved author first name initials formatting
+
+2017-03-05
+- optimized and cleaned code to make it ready for submission
+- massively improved author first name initial formatting and standardization
+- implemented support for multi-letter initials with proper bibtex encoding (\relax statement included!)
+- improved string sanitizer
+
+version 0.21
+
+2017-03-09
+- fixed crash in author name formatting
+- implemented name decapitalizing: if the author name consists of multiple capital letters in a row without any break in form of a special character, every letter in the sequence except the first is put to lower case
+- added credits to description
+
+2017-03-11
+- fixed combination of \relax and special characters in bibtex
+
+version 0.23
+
+2017-03-19
+- implemented standard message in text field for Firefox/Chrome/Opera, to tell the user what is going on when content is not yet displayed/cannot be displayed
+- various bug fixes and small improvements
+- extended fixed kernel to include "dc.volume","dc.issue","dc.firstPage" thereby fixing AIP journals
+
+2017-04-09
+- implemented DOILink parser, to get a nice and stable link to the article/webpage as quickly as possible. Gives current url if doi link not available
+- improved support for PubMed
+- improved support for Junior/Senior field
+- implemented sanity check for doi format
+
+version 0.31
+
+2017-05-13
+- website specific parsing system
+- improved support for Amazon, ACS, Annual Reviews, De Gruyter
+- improved sanity check for doi
+- empty kernel for misc search + additive preferred selectors, to reduce number of search queries while keeping flexible enough for websites that are difficult to parse
+
+version 0.35
+
+- new feature: type indicator. The type of the citation is indicated at the bottom of the popup, above the DOI link. This makes it more prominent to careless users whether the type is a valid citation or a generic website
+- various small improvements
+- added support for more websites (worldscientific, sage publishing, and probably more)
+- renewed support for scopus and iop
+- reenabled support for Safari
+
+version 0.36
+- improved name decapitalizing. It now checks whether it makes sense to actually do it. This prevents Irish "MacXXX" names from being incorrectly decapitalized
+- barebone implementation of ISSN/ISBN: it now obtains an ISSN on APS, Nature, Science, and every publisher that cares to put meta information. This needs to be improved
+- small fixes
+
+version 0.37
+- book update: added/improved book support for various publishers, including google books abstract pages
+- improved issn/isbn support, including isbn10 -> isbn13 conversion
+- minor improvements in parsers for author names and for volume/issue
+- small fixes
+
+version 0.38
+- fixed/improved book support on IOP, ScienceDirect, and others
+- fixed conflicts in translating latex character xml lookup table
+
+version 0.50
+- Completely refactored code to make it ready for github (encapsulation, no more pollution of global background space etc.). Site translators can now in principle be contributed by third parties
+- implemented dynamic citation download for selected publishers, gives much more accurate information
+- implemented options for dynamic citation download on option page. Enable/Disable and Timeout.
+- introduced double brackets for titles in Bibtex, to keep them literally as they are (Thanks Maciej)
+- implemented fix for common "-." typo in provided author information (Thanks Maciej)
+- implemented HTML Entity replacement
+- included site adjustor for "Proquest" (what a pain in the butt!)
+
+version 0.51
+- Implemented reload button and status bar for dynamic citation download
+- improved site adjustor for Proquest
+- tiny improvement to DOI parser
+- fixed some small bugs
+- reorganized code a little bit
+- Working Safari version
+
+version 0.52
+- Adjusted dynamic export request system to respect latest cross-site and mixed content security policies. Cross-site requests now restricted to whitelisted domains on all browsers except Safari, and mixed content requests now sent from global context if a previously initiated request from the tab itself has failed.
+- implemented settings page for Safari. Simply click on the checkbox in the Extension options menu under "Preferences" to open the extension option page.
+- improved URL matcher for site adjustor. Now, one can also leave out leading parts of the main domain in the site adjustor definition XML file if all subdomains are stated (allows, e.g., one adjustor for all xxxx.sciencemag.com domains)
+
+version 0.53
+- fixed bug in loading procedure causing constant reloads
+- implemented rudimentary utf 16 support
+- implemented punycode for non-ascii domain translation
+
+verions 0.60
+
+* Major changes:
+- NEW FEATURE: Clickless operation:
+	1.) text autofocus option, for simpler CTRL-C/CTRL-V workflow (one click/button press less needed). Can be enabled/disabled on the plugin's settings page.
+	2.) (NOT BY DEFAULT ON SAFARI, but can be adjusted in this way) Keyboard shortcut "Alt+C" opens the plugin. In combination with text autofocus/CTRL-A and CTRL-C/CTRL-V, this allows citation data extraction without a single click!
+	
+- URL SECURITY IMPROVED: To prevent sites from injecting malicious url, the default citation url can now only be the url of the webpage from which the citation data has been extracted, as displayed in the address bar. Citation url queries thus have to be added to site adjustors, to declare trust in the queried source (be careful with adding custom url queries, as the plugin immediately generates a link using the custom url if no DOI is available).
+
+- GITHUB: Code now ready for github, completely encapsulated (except for Safari), documented and with more reasonable/comprehensible query summary numbers. Visit my github at:
+	https://github.com/Langenscheiss/bibitnow
+
+* Further changes and improvements:
+- improved DOI/Citation link generator: a link is only generated from a DOI or from an url OTHER THAN the one displayed in the current tab. The latter can only be obtained from custom citation url queries defined in a site adjustor.
+- added tooltips to popover elements
+- changed default color of text highlight in popover, to be more pleasing to the eye when reading text while autofocussing is activated
+- improved URL matcher for site adjustors, springer-link-books works again
+- improved various site adjustors, and added adjustors for PNAS, New England Journal of Medicine and other journals (see site adjustor xml file for all websites with site adjustors)
+- slightly improved UTF 16 support/punycode
+- slightly improved behavior of (B)Arnold S. filter, to account for situations in which page numbers contain letters or in which no volume information is given
+- various small improvements to main parser code for author names, publisher etc.
+
+version 0.61
+* implemented color picker for text highlight color
+
+version 0.65
+* complete internal code overhaul, many optimizations, better option initialization etc., approach RC state
+* added option to enable/disable periods in journal abbreviations
+* added button to open option page from popup
+* fixed several site adjustors
+* updated description
+
+version 0.66
+* made doi link markable
+* changed visual style of popup slightly
+* modified description
+* slightly improved amazon site adjustor
+* changed the way the doi/redirection link opens a new page, in order to properly close the extension popup on Firefox
+
+version 0.67
+*first AMO release!
+
+version 0.68
+* moved option page to separate tab on Firefox, to not interfere with description page
+
+version 0.70
+* improved internal option handling to support customizations from different parts of the plugins
+* implemented (B)Arnold S. customizations
+* implemented APA style parser with options
+
+version 0.71
+* implemented site adjustor for ieee.org digital library
+* added option to (B)Arnold S. allowing to show only the last two digits of the year, i.e., the year within the century
+* fixed a formatting bug in (B)Arnold S. filter that would appear in case of unchecked first names
+* implemented heuristic latex math mode detection for special character replacements (=better compatibility with citations using latex math mode in titles)
+
+version 0.73
+* moved parser specific options from global option page to advanced options dialogue in extension popup
+* added parser options for Bibtex, RIS and Endnote format
+* fixed bug in isbn converter
+* fixed abbreviation dots in Endnote
+* slightly improved APS site adjustor
+
+version 0.76
+
+--General--
+* fixed content script being reinjected upon reload
+* improved and fixed a crashing regular expression in html extraction sanitizer and RIS/Endnote parser
+* added keywords and abstract as bibliography fields
+* added custom keywords-queries and abstract-queries to site adjustors
+
+--Parser--
+* improved math mode handling in character replacement for bibtex
+	- strict math mode disables dollar signs completely (=user is sure to be inside a math section!). DEFAULT: not in strict math mode	
+	- if not in strict math mode, math-only characters are always wrapped around with dollars
+* improved first name and surname detection in author parsing
+* improved date parser for cases in which only month and year is given
+* improved html entity decoder
+
+--Site specific adjustors---
+* added math/MathJax converter for abstracts on arXiv, iopscience, MDPI, oxford university press, Springer, Wiley
+* added static data extraction to ieee.org site adjustor
+* fixed dynamic citation and added rudimentary (but buggy) book handling on ingentaconnect.com
+* added two optional arguments to preferred selectors specifying whether to allow multiple lines and additional html tags (those not already filtered by textContent/innerText fetch) in static data (the default is NO due to security)
+* added possibility to query textContent (instead of innerText) property (to query script, style and hidden elements, and to improve performance)
+
+--Popup--
+* fixed a few bugs in advanced option page for Bibtex
+* fixed advanced option page being shown when opening popup in rare occasions (in case of slow DOM build up)
+
+version 0.77
+--Popup--
+* fixed citation textarea cursor not being scrolled to the top when autofocus option active in Firefox
+
+--Parser--
+* fixed bug in punycode converter
+
+--Site specific adjustors--
+* restricted default number of keywords (20 per css selector), citation type keywords (20 per css selector), misc items (100) and authors (10000, allows hyper authoring, but not an unrealistic amount) being sent to the parser. Those restrictions can be lifted by custom selectors, with another optional argument
+* fixed type to book on springer link book section
+* fixed two bugs in pubmed preformatter
+* fixed wrong citation issue obtained from dynamic citation on acs
+* improved amazon site adjustor, now works for most countries, and for kindle edition
+* fixed bug in math parser for arxiv and springer, causing to not parse all mathjax elements
+
+version 0.78
+
+--General--
+* did some rudimentary fuzzing to test whether a huge amount of random meta data could crash the plugin -> slows down, but does not crash
+
+--Popup--
+* switched to blobs for file downloads in all browsers except Safari (which does not support downloading blobs using html5 download attribute), to avoid encoding issues or slow-downs for large data strings
+* improved autofocus in the cases where the citation text does hot have to be reparsed 
+
+--Parser--
+* implemented rudimentary collaboration keyword detector for author parsing (such as collaboration, society, association etc.)
+* tweaked and bug-fixed author name formatter
+* added necessary character escapes to some regular expressions
+* fixed crash in ISBN10->ISBN13 converter
+
+--Citation formats--
+* fixed bug in APA format that would happen in case a publisher is found for a generic citation type
+* fixed typo in APA source info (retreived -> retrieved, thanks to "antoniomax" for reporting)
+* tweaked author separation behavior in (B)Arnold S. format
+
+--Site specific adjustors--
+* fixed crashes in pubmed preformatter
+* added site adjustors for NCBI bookshelf, Pubmed Central, Hindawi, Oxford Archive (including theses!), Royal Society Of Chemistry
+* improved static author name extraction
+* fixed bug in Wiley preformatter yielding incomplete author names
+* fixed abbreviation for Cochrane Systematic Reviews
+
