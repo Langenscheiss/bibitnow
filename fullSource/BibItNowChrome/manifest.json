@@ -10,7 +10,7 @@
 		"128": "icons/icon-128.png"
 	},
   
-	"browser_action": {
+	"action": {
 		"browser_style": false,
 		"default_icon": {
 			"19": "icons/icon-19.png",
@@ -20,14 +20,12 @@
 		"default_popup": "popup/popup.html"
 	},
    
-	"options_page": "description.html",
+	"options_ui": { "page": "description.html", "open_in_tab": true },
   
-	"background": {
-		"scripts": ["background/background_url.js","background/background_resources.js","background/parser/background_schema.js","background/parser/background_parse_bib.js","background/background_interaction.js","background/background_load.js"]
-	},
+	"background": { "service_worker": "background/service-worker.js" },
 	
 	"commands": {
-		"_execute_browser_action": {
+		"_execute_action": {
 			"suggested_key": {
 				"default": "Alt+C",
 				"linux": "Alt+C",
@@ -59,10 +57,12 @@
 		"keyword": "doi"
 	},
 	
-	"optional_permissions": ["clipboardWrite","*://citation-needed.springer.com/*"],
+    "optional_permissions": ["clipboardWrite"],
+    "optional_host_permissions": ["*://citation-needed.springer.com/*"],
 	
 	"permissions": [
 		"activeTab",
-		"storage"
+		"storage",
+        "scripting"
 	]
 }
