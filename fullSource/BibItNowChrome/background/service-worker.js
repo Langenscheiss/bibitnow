@@ -6,7 +6,8 @@ console.log('Pulse heartbeat just to check logging works.');
 // Keep the worker as a classic worker (no "type": "module") so we can use importScripts.
 importScripts(
   './background_url.js',
-  './background_load.js',
+  './background_load_core.js',
+  './background_load_resources.js',
   './background_resources.js'
 );
 
