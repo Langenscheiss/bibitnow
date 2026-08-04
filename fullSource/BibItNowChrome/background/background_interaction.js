@@ -17,7 +17,33 @@ const BINInteraction = ( function () {
 	//variable to store option page tab id
 	var optionPageId = null;
 	var lastWorkingTabId = null;
-	
+
+	//MV3: a service worker can be torn down and restarted between events, silently resetting the two
+	//vars above (unlike MV2's persistent background page). Persisted to chrome.storage.session
+	//(cleared when the browser closes, unlike .local -- appropriate for this kind of ephemeral,
+	//per-browser-session tab bookkeeping) so they survive that. The two vars above stay the
+	//synchronous, authoritative in-memory copy for the service worker's current lifetime -- the only
+	//thing that has to change elsewhere is that the few functions which read/write them wait on this
+	//promise first, since there's no guarantee this resolves before a listener that just woke the
+	//service worker up runs.
+	let tabMemoryReady = chrome.storage.session.get(["optionPageId", "lastWorkingTabId"]).then(function(stored) {
+		if (stored.optionPageId !== undefined) optionPageId = stored.optionPageId;
+		if (stored.lastWorkingTabId !== undefined) lastWorkingTabId = stored.lastWorkingTabId;
+		//openOptionPage()'s dynamic chrome.tabs.onActivated listener (see below) doesn't itself
+		//persist across a restart -- re-add it here if restored state says an option page tab is
+		//still open, to preserve its invariant of being active whenever optionPageId is non-null.
+		if (optionPageId != null) chrome.tabs.onActivated.addListener(resetTabMemory);
+	}).catch(function(error) {
+		console.error('[BINInteraction] failed to restore tab memory from chrome.storage.session:', error);
+	});
+
+	//write current tab-memory state to chrome.storage.session, best-effort, fire-and-forget
+	function persistTabMemory() {
+		chrome.storage.session.set({ optionPageId: optionPageId, lastWorkingTabId: lastWorkingTabId }).catch(function(error) {
+			console.error('[BINInteraction] failed to persist tab memory:', error);
+		});
+	}
+
 	//flag that allows auto copy once if true
 	var allowAutoCopy = false;
 	var allowAutoDownload = false;
@@ -722,29 +748,36 @@ const BINInteraction = ( function () {
 	
 	//update all for specific tab
 	function updateTab(tabId, removeInfo) {
-		
+
 		//update cache
 		parsedDataContainer["tab_"+tabId] = null;
-		
-		//switch tab if necessary and possible
-		if (optionPageId != null && tabId == optionPageId) {
-			optionPageId = null;
-			if (BINData.getGeneralOptions().backNavigation && lastWorkingTabId != null) {
-				chrome.tabs.update( lastWorkingTabId, { active: true });
+
+		//wait for tab memory to be restored from chrome.storage.session first (see tabMemoryReady)
+		tabMemoryReady.then(function() {
+			//switch tab if necessary and possible
+			if (optionPageId != null && tabId == optionPageId) {
+				optionPageId = null;
+				if (BINData.getGeneralOptions().backNavigation && lastWorkingTabId != null) {
+					chrome.tabs.update( lastWorkingTabId, { active: true });
+				}
+			} else if (tabId == lastWorkingTabId) {
+				lastWorkingTabId = null;
 			}
-		} else if (tabId == lastWorkingTabId) {
-			lastWorkingTabId = null;
-		}
+			persistTabMemory();
+		});
 	}
-	
+
 	//function to reset tab memory
 	function resetTabMemory(activeInfo) {
 		chrome.tabs.onActivated.removeListener(resetTabMemory);
-		if (optionPageId == null || activeInfo.tabId != optionPageId) {
-			lastWorkingTabId = null;
-		}
+		tabMemoryReady.then(function() {
+			if (optionPageId == null || activeInfo.tabId != optionPageId) {
+				lastWorkingTabId = null;
+			}
+			persistTabMemory();
+		});
 	}
-	
+
 	//flush cache
 	function flushCache() {
 		parsedDataContainer = { dummy: "" };
@@ -752,49 +785,56 @@ const BINInteraction = ( function () {
 	
 	// function to open option page
 	function openOptionPage(anchor = "") {
-		
+
 		//get current working tab if possible
 		let tabId = parsedData["tab_id"].slice(4);
 		if (tabId != null && tabId != "") tabId = parseInt(tabId);
 		if (tabId == null || tabId != tabId) tabId = null;
-		
-		//set tab memory
-		lastWorkingTabId = tabId;
-		
+
 		//get option page base url
 		let optionPageURL = chrome.extension.getURL(descriptionPageLocation);
-		
-		//close option page previously opened
-		if (optionPageId != null) {
-			
-			//temporarily remove listening to removed tabs
-			chrome.tabs.onRemoved.removeListener(updateTab);
-			
-			chrome.tabs.remove(optionPageId, function(response) {
-					//catch error
-					if (chrome.runtime.lastError) {
-						//do nothing, probably just means tab has been closed before
-					}
-					//set optionPage id to null in any case
-					optionPageId = null;
-					chrome.tabs.onRemoved.addListener(updateTab);
-				}
-			);
-		}
-		
+
 		//sanitize anchor
 		if (anchor != null && typeof(anchor) == 'string' && anchor.length > 0) optionPageURL += "#" + anchor;
-		  
-		//open option page, assign tab id if opened, in order to close it next time
-		chrome.tabs.create( { url: optionPageURL }, function(tab) {
-				if (chrome.runtime.lastError) {
-					console.error(chrome.runtime.lastError);
-				} else {
-					optionPageId = tab.id;
-					chrome.tabs.onActivated.addListener(resetTabMemory);
-				}
+
+		//wait for tab memory to be restored from chrome.storage.session first (see tabMemoryReady)
+		tabMemoryReady.then(function() {
+
+			//set tab memory
+			lastWorkingTabId = tabId;
+			persistTabMemory();
+
+			//close option page previously opened
+			if (optionPageId != null) {
+
+				//temporarily remove listening to removed tabs
+				chrome.tabs.onRemoved.removeListener(updateTab);
+
+				chrome.tabs.remove(optionPageId, function(response) {
+						//catch error
+						if (chrome.runtime.lastError) {
+							//do nothing, probably just means tab has been closed before
+						}
+						//set optionPage id to null in any case
+						optionPageId = null;
+						persistTabMemory();
+						chrome.tabs.onRemoved.addListener(updateTab);
+					}
+				);
 			}
-		);
+
+			//open option page, assign tab id if opened, in order to close it next time
+			chrome.tabs.create( { url: optionPageURL }, function(tab) {
+					if (chrome.runtime.lastError) {
+						console.error(chrome.runtime.lastError);
+					} else {
+						optionPageId = tab.id;
+						persistTabMemory();
+						chrome.tabs.onActivated.addListener(resetTabMemory);
+					}
+				}
+			);
+		});
 	}
 	
 	//function to save options to storage
