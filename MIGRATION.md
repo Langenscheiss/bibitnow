@@ -63,7 +63,7 @@ Status as audited on 2026-08-04.
 | 15 | `background_interaction.js` dynamically loads one of the 76 `extractors/prefselectors/*.js` (+ optional `background/preformatters/*.js`) files by injecting a `<script>` tag into the background page's own `document`, then waits on that element's `.onload` — no `document` in a service worker | ✅ Done (`691b3e4`, `5d6d59b`) | **Superseded design.** First attempt (`c3a55c7`) replaced the `<script>`-tag injection with `importScripts(chrome.runtime.getURL(...))` called on demand, matched to the site — but end-to-end testing against a real page (github.com) showed dynamic `importScripts()` of a new file fails in this environment ("NetworkError: ... failed to load"), confirmed down to a flat console call with zero nesting, contradicting Chrome's documented "at any time" behavior for extension service workers. Replaced with static preload: all 156 site-adjuster files load up front in `service-worker.js` (664K total, no startup-cost concern), each renamed to a unique global (`BINPrefselector_<name>`/`BINPreformatter_<name>`, mechanically, via `rename_adjuster_globals.py` — verified beforehand that all 156 files declare exactly the same shared name with zero exceptions, so this was safe) so they don't clobber each other; `loadAdjusterScripts()` now just selects the matched pair by name (`self["BINPrefselector_" + name]`) into the shared `BINPrefselector`/`BINPreformatter` bindings the rest of the codebase already reads from. Rejected alternatives (reconsidered after the dynamic-`importScripts` failure): ES-module dynamic `import()` (a different mechanism that might carry the same kind of unverified-assumption risk, and requires converting every statically-loaded background file to ES modules, not just the 156 site files); an offscreen document (would require turning the whole "background reads several properties/methods off the loaded object over the course of extraction" pattern into a message-passing protocol, since live objects can't cross `chrome.runtime.sendMessage`). |
 | 16 | `chrome.browserAction.openPopup()` → renamed `chrome.action.openPopup()` under MV3 | ✅ Done and verified (`07833f8`) | Two call sites in `background_interaction.js`, inside the Alt+W/Alt+Q auto-copy/auto-download command handler. `chrome.action.openPopup()` is promise-based rather than callback-based; converted 1:1 (`.then()`/`.catch()` mapped to the old success/`chrome.runtime.lastError` branches) rather than collapsed, even though both branches are a no-op either way — kept the diff structurally parallel to the original for easy review. Manually verified working in Chrome. See below re: an unrelated Chrome shortcut-registration quirk hit while testing this. |
 | 17 | `chrome.tabs.executeScript()` → replaced by `chrome.scripting.executeScript()` under MV3 (different signature: `{target: {tabId}, files: [...]}`, callback receives an array of `InjectionResult`) | ✅ Done (`6ac1ed3`) | One call site, in `injectScript()` (`background_interaction.js:680`), used once (line 893) to inject `/extractors/bib_meta.js` into the target tab. The `scripting` permission needed for this was already added to the manifest in `30bbd0b`. Result array now holds `{result,frameId,documentId}` objects instead of raw values; unwrapped inside `injectScript()` so callers (`loadSiteAdjusters()`'s `arr[0]`) needed no changes. `onError` param still accepted-but-unused, matching `sendMsg()`'s same pattern elsewhere in the file — confirmed consistent, not a fix-worthy oversight. |
-| 18 | `XMLHttpRequest` — unavailable in a service worker | 🔴 Not started | Discovered while auditing for other `XMLHttpRequest` usage after fixing item 9. One call site, in `validateCitationDownload()` (`background_interaction.js:1143`) — the fallback path that fetches citation-download data directly from the background context (rather than the tab) when the content script's own download attempt reports status `-2`. Self-contained feature, unrelated to items 15–17; not yet scoped in detail (note: `fetch()` has no native `.timeout`, so the `citation.timeout` usage at this call site will need an `AbortController`-based equivalent, not just a rename). |
+| 18 | `XMLHttpRequest` — unavailable in a service worker | ✅ Done (`489a25e`) | One call site, in `validateCitationDownload()` — the fallback path that fetches citation-download data directly from the background context (rather than the tab) when the content script's own download attempt reports status `-2`. Rewritten with `fetch()`: `withCredentials` → `credentials:'include'`, XHR's `.timeout` → `AbortController`+`setTimeout` (only started for a positive timeout, matching XHR's "0/unset means no timeout"), exact `=== 200` status check preserved. Found and deliberately left unfixed: a pre-existing copy/paste bug where the "cookie" header line actually sets `Content-Type` a second time instead of `Cookie` — harmless either way since `Cookie` is a forbidden header name browsers block scripts from setting regardless, so fixing it now would be a first-time behavior change disguised as a platform migration. Not yet manually tested (needs a site with `dyn_download` enabled that hits the `-2` retry path specifically). |
 
 When a new item is discovered, add a row rather than folding it into an existing one, so
 the table stays an accurate audit trail.
@@ -301,15 +301,40 @@ stale Chrome-internal shortcut-registration state from repeated unpacked-extensi
 reloads during development, unrelated to any source change — noted here so a future
 reviewer hitting the same symptom doesn't mistake it for a regression.
 
+### `489a25e` — Replace XMLHttpRequest with fetch() in validateCitationDownload() — *(`[MV3]`)*
+Addresses checklist item 18 — the last MV3-blocking API in `background_interaction.js`.
+This is the fallback path that retries a citation download directly from the background
+context (bypassing the tab) when the content script's own attempt reports status `-2`.
+
+Behavior preserved: `withCredentials` → `credentials:'include'`; XHR's `.timeout`
+(which, on expiry, silently fell through to this function's own non-200 branch — there
+was never an explicit `ontimeout` handler) → `AbortController`+`setTimeout`, landing on
+the same `parseMetaData(null, metaData)` outcome via `.catch()`, and only started for a
+positive timeout value, matching XHR's own "0/unset means no timeout" default;
+`.responseText.slice(0,200000)` → `response.text()` then the same slice; the exact
+`status === 200` check kept (not an `.ok`/2xx-range check); request body sent only when
+non-empty, same condition as before.
+
+Found and deliberately *not* fixed: the second header-setting line sets `Content-Type`
+a second time rather than `Cookie`, despite its variable name and comment — reads as a
+pre-existing copy/paste bug. Left as-is because `Cookie` is a forbidden header name
+blocked from script-based setting regardless (true for both `XHR.setRequestHeader` and
+fetch's `Headers`), so this line never actually set a cookie either way — correcting the
+header name now would be a genuine first-time behavior change riding along on what's
+meant to be a platform migration, not a bugfix pass.
+
+This closes out the full breaking-changes checklist except item 10 (module-state
+persistence, still open) — everything else is either done or was already audited clean.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
 
 ## Outstanding work / open design decisions
 
-- **Fix the remaining known-broken code path** in `background_interaction.js`: item 18
-  (`XMLHttpRequest` in `validateCitationDownload()`, dynamic-download retry path) —
-  currently live in the service worker but off the path of a basic extraction.
+- **Manually test item 18's fetch() rewrite** — needs a site with `dyn_download` enabled
+  whose content-script download attempt reports status `-2`, to actually exercise the
+  background-context retry path. Only syntax-checked so far.
 - **Decide a state-persistence strategy** for `background_interaction.js`'s module-level
   variables (checklist item 10) — this is a real design decision (not just a mechanical
   port) and should get its own log entry explaining the choice. Now a near-term concern
