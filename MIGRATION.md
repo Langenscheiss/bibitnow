@@ -60,7 +60,7 @@ Status as audited on 2026-08-04.
 | 12 | Blocking `webRequest`, synchronous XHR, `eval`/`new Function` — disallowed or restricted under MV3 | ✅ Audited, none found | Checked repo-wide. |
 | 13 | Remote-hosted or inline `<script>` — disallowed under MV3's stricter CSP | ✅ Audited, none found | `popup/popup.html` and `description.html` only load local script files. |
 | 14 | `chrome.extension.getBackgroundPage()` — no persistent background page exists to fetch under MV3 | ✅ Audited, none found | `background_interaction.js:772` uses `chrome.extension.getURL(...)`, not `getBackgroundPage`. Not an MV3 blocker, but `chrome.extension.getURL` is a deprecated alias for `chrome.runtime.getURL` — worth a cleanup pass when that file is migrated. |
-| 15 | `background_interaction.js` dynamically loads one of the 76 `extractors/prefselectors/*.js` (+ optional `background/preformatters/*.js`) files by injecting a `<script>` tag into the background page's own `document`, then waits on that element's `.onload` — no `document` in a service worker | ✅ Done (`c3a55c7`) | Replaced with `importScripts(chrome.runtime.getURL(...))` inside `loadAdjusterScripts()`. Since `importScripts` is synchronous, the `.onload`-wait in `loadSiteAdjusters()` collapsed into an immediately-invoked function; none of the 76 site files needed to change. Rejected alternatives: ES-module `import()` (would require rewriting all 76 files), tab-side content-script execution (changes where/when the code runs relative to the page, harder to verify as behavior-preserving). Now reachable end-to-end via the real popup flow as of `6ac1ed3` — not yet manually verified against a real site, see outstanding work. |
+| 15 | `background_interaction.js` dynamically loads one of the 76 `extractors/prefselectors/*.js` (+ optional `background/preformatters/*.js`) files by injecting a `<script>` tag into the background page's own `document`, then waits on that element's `.onload` — no `document` in a service worker | ✅ Done (`691b3e4`, `5d6d59b`) | **Superseded design.** First attempt (`c3a55c7`) replaced the `<script>`-tag injection with `importScripts(chrome.runtime.getURL(...))` called on demand, matched to the site — but end-to-end testing against a real page (github.com) showed dynamic `importScripts()` of a new file fails in this environment ("NetworkError: ... failed to load"), confirmed down to a flat console call with zero nesting, contradicting Chrome's documented "at any time" behavior for extension service workers. Replaced with static preload: all 156 site-adjuster files load up front in `service-worker.js` (664K total, no startup-cost concern), each renamed to a unique global (`BINPrefselector_<name>`/`BINPreformatter_<name>`, mechanically, via `rename_adjuster_globals.py` — verified beforehand that all 156 files declare exactly the same shared name with zero exceptions, so this was safe) so they don't clobber each other; `loadAdjusterScripts()` now just selects the matched pair by name (`self["BINPrefselector_" + name]`) into the shared `BINPrefselector`/`BINPreformatter` bindings the rest of the codebase already reads from. Rejected alternatives (reconsidered after the dynamic-`importScripts` failure): ES-module dynamic `import()` (a different mechanism that might carry the same kind of unverified-assumption risk, and requires converting every statically-loaded background file to ES modules, not just the 156 site files); an offscreen document (would require turning the whole "background reads several properties/methods off the loaded object over the course of extraction" pattern into a message-passing protocol, since live objects can't cross `chrome.runtime.sendMessage`). |
 | 16 | `chrome.browserAction.openPopup()` → renamed `chrome.action.openPopup()` under MV3 | 🔴 Not started | Two call sites in `background_interaction.js` (lines 604, 616), inside the Alt+W/Alt+Q auto-copy/auto-download command handler. Off the path of a basic extraction (`6ac1ed3` wired the file into the service worker without fixing this yet, on that basis). |
 | 17 | `chrome.tabs.executeScript()` → replaced by `chrome.scripting.executeScript()` under MV3 (different signature: `{target: {tabId}, files: [...]}`, callback receives an array of `InjectionResult`) | ✅ Done (`6ac1ed3`) | One call site, in `injectScript()` (`background_interaction.js:680`), used once (line 893) to inject `/extractors/bib_meta.js` into the target tab. The `scripting` permission needed for this was already added to the manifest in `30bbd0b`. Result array now holds `{result,frameId,documentId}` objects instead of raw values; unwrapped inside `injectScript()` so callers (`loadSiteAdjusters()`'s `arr[0]`) needed no changes. `onError` param still accepted-but-unused, matching `sendMsg()`'s same pattern elsewhere in the file — confirmed consistent, not a fix-worthy oversight. |
 | 18 | `XMLHttpRequest` — unavailable in a service worker | 🔴 Not started | Discovered while auditing for other `XMLHttpRequest` usage after fixing item 9. One call site, in `validateCitationDownload()` (`background_interaction.js:1143`) — the fallback path that fetches citation-download data directly from the background context (rather than the tab) when the content script's own download attempt reports status `-2`. Self-contained feature, unrelated to items 15–17; not yet scoped in detail (note: `fetch()` has no native `.timeout`, so the `citation.timeout` usage at this call site will need an `AbortController`-based equivalent, not just a rename). |
@@ -230,16 +230,58 @@ runs purely for its listener-registration side effects), so `typeof BINInteracti
 **Verified in Chrome**: service worker registers cleanly, all self-checks pass. Not yet
 verified: an actual extraction on a real site through the popup UI.
 
+### `691b3e4` + `5d6d59b` — Preload all site-adjuster scripts statically instead of dynamic importScripts() — *(`[MV3]`)*
+Supersedes the `c3a55c7` design (checklist item 15's row now documents the full story).
+Testing `c3a55c7` end-to-end against a real page (github.com) surfaced the actual finding
+behind this pivot: dynamic `importScripts()` of a new file after service worker startup
+fails — `NetworkError: Failed to execute 'importScripts' ... failed to load` — for the
+matched prefselector *and* preformatter script. Isolated in the service worker console,
+step by step: same failure for a completely flat call with zero async nesting (ruling out
+"too deep in a promise chain" as the cause); same failure for a trivial one-line test
+file at the extension root (ruling out anything specific to the prefselector files or
+their directory). Conclusion: dynamic `importScripts()` of any new file just doesn't work
+here, contrary to Chrome's own documentation that extension service workers can call it
+"at any time" — an assumption stated confidently and wrongly in the `c3a55c7` log entry.
+
+Static `importScripts()` — the list at the top of `service-worker.js` — does work, since
+that's how the other 7 background files already load successfully. So instead of
+fetching a script on demand, all 156 site-adjuster scripts now load statically at
+startup. This only works because every one of the 156 files declares the *exact same*
+shared global (`var BINPrefselector = ...` / `var BINPreformatter = ...`) — verified
+programmatically before proceeding: 76/76 prefselector files and 80/80 preformatter
+files match with zero exceptions, and no other top-level declarations exist in any of
+them. Loading them all under the shared name at once would have each subsequent file
+silently clobber the previous one's global, so `691b3e4`'s companion commit `5d6d59b`
+mechanically renames each file's declaration to a unique name
+(`BINPrefselector_<name>`/`BINPreformatter_<name>`) via `rename_adjuster_globals.py`,
+which also generates `background/adjuster_scripts_manifest.js` (the literal list of all
+156 paths, `importScripts`'d via `importScripts(...BIN_ADJUSTER_SCRIPTS)`). Combined size
+of all 156 files: 664K — a non-issue at startup.
+
+`loadAdjusterScripts()` changes from "fetch a script by path" to "look up the
+already-loaded global by name" (`self["BINPrefselector_" + name]`), assigning the match
+into the shared `BINPrefselector`/`BINPreformatter` bindings the rest of the codebase
+already reads from — nothing downstream of that selection needed to change.
+`loadSiteAdjusters()`'s call site simplifies too, since there's no path to construct any
+more, just the two names to pass through.
+
+Split into two commits deliberately for review: `691b3e4` holds the actual design (the
+generator script, the generated manifest, and the two real logic changes in
+`service-worker.js`/`background_interaction.js`); `5d6d59b` holds the 156 purely
+mechanical one-line renames (exactly 156 insertions/156 deletions, one line per file, no
+other content touched), reviewable by re-running `rename_adjuster_globals.py` and
+diffing rather than reading line-by-line.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
 
 ## Outstanding work / open design decisions
 
-- **Verify `background_interaction.js` end-to-end**: the file is now wired into
-  `service-worker.js` (`6ac1ed3`) and the basic extraction path (items 15, 17) should be
-  reachable through the real popup flow, but this hasn't actually been exercised against
-  a live site yet — do that next.
+- **Re-verify extraction end-to-end** against a real site now that the static-preload
+  fix (`691b3e4`/`5d6d59b`) is in place — the previous attempt against github.com is what
+  surfaced the dynamic-`importScripts()` failure in the first place, so that's the
+  natural next test.
 - **Fix the two remaining known-broken code paths** in `background_interaction.js`:
   item 16 (`chrome.browserAction.openPopup`, Alt+W/Alt+Q shortcuts) and item 18
   (`XMLHttpRequest` in `validateCitationDownload()`, dynamic-download retry path). Both
