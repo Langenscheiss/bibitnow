@@ -674,16 +674,18 @@ const BINInteraction = ( function () {
 	//cache
 	var parsedDataContainer = { dummy: "" };
 	
-    //function to execute script
+    //function to execute script (MV3: chrome.scripting.executeScript rather than chrome.tabs.executeScript,
+    //which does not exist under MV3. Its result array holds {result,frameId,documentId} objects rather than
+    //raw per-frame values, so that's unwrapped here to keep onFulfilled's contract -- an array of raw
+    //values, as callers already expect -- unchanged.)
     function injectScript(tabId,filename,onFulfilled,onError) {
-            chrome.tabs.executeScript(tabId, { file: filename }, function(response) {
-                    if (chrome.runtime.lastError) {
-                        console.error(chrome.runtime.lastError);
-                    } else {
-                        onFulfilled(response);
-                    }
-                }
-            );
+            chrome.scripting.executeScript({ target: { tabId: tabId }, files: [filename] })
+                .then(function(results) {
+                    onFulfilled(results.map(function(r) { return r.result; }));
+                })
+                .catch(function(error) {
+                    console.error(error);
+                });
     }
     
     // function to send messages
