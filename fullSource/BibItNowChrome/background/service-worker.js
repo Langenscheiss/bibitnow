@@ -8,7 +8,9 @@ importScripts(
   './background_url.js',
   './background_load_core.js',
   './background_load_resources.js',
-  './background_resources.js'
+  './background_resources.js',
+  './parser/background_schema.js',
+  './parser/background_parse_bib.js'
 );
 
 // Tiny self-checks so you can confirm everything loaded.
@@ -16,4 +18,6 @@ chrome.runtime.onInstalled.addListener(() => {
   console.log('[SW] BINURLMatcher loaded?', typeof BINURLMatcher === 'object');
   console.log('[SW] BINData loaded?', typeof BINData === 'object');
   console.log('[SW] BINResources loaded?', typeof BINResources === 'object');
+  console.log('[SW] BINSchema loaded?', typeof BINSchema === 'object');
+  console.log('[SW] BINParser loaded?', typeof BINParser === 'object');
 });
