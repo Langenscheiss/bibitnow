@@ -791,8 +791,9 @@ const BINInteraction = ( function () {
 		if (tabId != null && tabId != "") tabId = parseInt(tabId);
 		if (tabId == null || tabId != tabId) tabId = null;
 
-		//get option page base url
-		let optionPageURL = chrome.extension.getURL(descriptionPageLocation);
+		//get option page base url (MV3: chrome.extension is unavailable in a service worker at all,
+		//not just deprecated -- chrome.runtime.getURL is the direct replacement)
+		let optionPageURL = chrome.runtime.getURL(descriptionPageLocation);
 
 		//sanitize anchor
 		if (anchor != null && typeof(anchor) == 'string' && anchor.length > 0) optionPageURL += "#" + anchor;
