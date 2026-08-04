@@ -54,7 +54,7 @@ Status as audited on 2026-08-04.
 | 6 | Host patterns inside `optional_permissions` | ✅ Done (`30bbd0b`) | Moved to new `optional_host_permissions` key. |
 | 7 | Programmatic script injection needs `scripting` permission | ✅ Done (`30bbd0b`) | Added to `permissions`. |
 | 8 | Service worker can only load scripts via `importScripts` (classic worker) or `service_worker` entry point — MV2's flat `background.scripts` array has no direct MV3 equivalent | 🟡 In progress | `service-worker.js` now imports `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`, `background/parser/background_schema.js`, `background/parser/background_parse_bib.js` (`6b2a9f4`). **Not yet imported**, but present in the original MV2 `background.scripts` list: `background/background_interaction.js`. |
-| 9 | Code inside background scripts that is not yet known to be MV3-safe | 🟡 In progress | `background_load.js` was split into `background_load_core.js` (believed MV3-safe) and `background_load_resources.js` (flagged in `758a34c`/`c36f89c` as needing MV3 edits; edits not yet made — content is currently identical to the pre-split original). |
+| 9 | Code inside background scripts that is not yet known to be MV3-safe | ✅ Done (`4b5b973`) | `background_load_resources.js` (split off in `758a34c`/`c36f89c`) used `XMLHttpRequest`, which doesn't exist in a service worker — this is what was actually causing "Service worker registration failed. Status code: 15" when first loaded unpacked. Rewritten to `fetch()`; see the `4b5b973` log entry for the two XML→JSON data-file conversions this required. |
 | 10 | Module-level mutable state — a non-persistent (event-driven, suspendable) service worker can be torn down and restarted at any time, silently resetting top-level `var`/`let` state that MV2's persistent background page never lost | 🔴 Not started | Confirmed present in `background_interaction.js`: `optionPageId`, `lastWorkingTabId`, `allowAutoCopy`, `allowAutoDownload`. This file is not yet imported into the service worker (see item 8) — a persistence strategy (`chrome.storage.session`, or re-deriving state on demand) needs to be decided before it is. |
 | 11 | DOM APIs (`document`, `DOMParser`, `window`) — unavailable in a service worker | ✅ Audited, none found | Checked and clean: `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`, `background/parser/background_schema.js`, `background/parser/background_parse_bib.js`, `background_interaction.js` (fixed in `c3a55c7`, see item 15). |
 | 12 | Blocking `webRequest`, synchronous XHR, `eval`/`new Function` — disallowed or restricted under MV3 | ✅ Audited, none found | Checked repo-wide. |
@@ -63,6 +63,7 @@ Status as audited on 2026-08-04.
 | 15 | `background_interaction.js` dynamically loads one of the 76 `extractors/prefselectors/*.js` (+ optional `background/preformatters/*.js`) files by injecting a `<script>` tag into the background page's own `document`, then waits on that element's `.onload` — no `document` in a service worker | ✅ Done (`c3a55c7`) | Replaced with `importScripts(chrome.runtime.getURL(...))` inside `loadAdjusterScripts()`. Since `importScripts` is synchronous, the `.onload`-wait in `loadSiteAdjusters()` collapsed into an immediately-invoked function; none of the 76 site files needed to change. Rejected alternatives: ES-module `import()` (would require rewriting all 76 files), tab-side content-script execution (changes where/when the code runs relative to the page, harder to verify as behavior-preserving). **Not yet verified end-to-end** — see log entry for how to test in its current, not-wired-in state. |
 | 16 | `chrome.browserAction.openPopup()` → renamed `chrome.action.openPopup()` under MV3 | 🔴 Not started | Two call sites in `background_interaction.js` (lines 604, 616). |
 | 17 | `chrome.tabs.executeScript()` → replaced by `chrome.scripting.executeScript()` under MV3 (different signature: `{target: {tabId}, files: [...]}`, callback receives an array of `InjectionResult`) | 🔴 Not started | One call site, in `injectScript()` (`background_interaction.js:680`), used once (line 893) to inject `/extractors/bib_meta.js` into the target tab. The `scripting` permission needed for this was already added to the manifest in `30bbd0b`. |
+| 18 | `XMLHttpRequest` — unavailable in a service worker | 🔴 Not started | Discovered while auditing for other `XMLHttpRequest` usage after fixing item 9. One call site, in `validateCitationDownload()` (`background_interaction.js:1143`) — the fallback path that fetches citation-download data directly from the background context (rather than the tab) when the content script's own download attempt reports status `-2`. Self-contained feature, unrelated to items 15–17; not yet scoped in detail (note: `fetch()` has no native `.timeout`, so the `citation.timeout` usage at this call site will need an `AbortController`-based equivalent, not just a rename). |
 
 When a new item is discovered, add a row rather than folding it into an existing one, so
 the table stays an accurate audit trail.
@@ -142,6 +143,60 @@ call in `loadAdjusterScripts()` for this purpose — intended to stay for now as
 visibility, revisit whether to remove once the file is fully wired in and tested
 end-to-end.
 
+### `4b5b973` — Replace XMLHttpRequest with fetch() in background_load_resources.js — *(`[MV3]`)*
+Addresses checklist item 9. Attempting to load the unpacked extension to test `c3a55c7`
+surfaced a *separate*, pre-existing problem: `background_load_resources.js` still held
+the original MV2 code (`XMLHttpRequest`, unavailable in a service worker), which threw
+immediately on import and failed service worker registration entirely — "Service worker
+registration failed. Status code: 15" in `chrome://extensions`, with a dead "(inactive)"
+console link. This blocked all testing, not just of `c3a55c7`.
+
+Three of five resource loads (`urlSpecificAdjusterList.json`, `publisherInfo.json`,
+`schemata.json`) converted mechanically: `XMLHttpRequest` → `fetch()`, same
+try/catch-around-`JSON.parse` and per-file fallback defaults kept as-is.
+
+The other two (`charTable.xml`, `journalAbbrevs.xml`) needed more thought. Confirmed
+empirically via the service worker's own console that `DOMParser` is *not* available in
+this context either (only `fetch` is), and tracing their consumption in
+`background_resources.js` found real DOM `Element` usage downstream — `getElementById`,
+`getAttribute`, `getElementsByTagName`, `.innerHTML` — not simple text extraction, on a
+path exercised by every character of every extracted citation. Considered three options:
+a `chrome.offscreen` document doing real `DOMParser`-based parsing (most "idiomatically
+MV3", but new permission + message-passing architecture, and still would've required
+rewriting the same consuming call sites since `Document`s can't cross
+`chrome.runtime.sendMessage`); a hand-rolled XML parser shim faking the DOM interface
+(smallest diff to the consuming code, but new from-scratch parsing logic — entity
+decoding, CDATA — trusted on a high-blast-radius path); or a one-time XML→JSON
+conversion. Went with the third: `nameResources/convert_xml_to_json.py` (Python's
+standard-library `xml.etree.ElementTree`, not hand-rolled) converts both files once,
+script and output (`charTable.json`: 2,480 entries; `journalAbbrevs.json`: 29 letter
+groups / 20,556 journals) committed together so the conversion can be re-run and diffed.
+`background_load_resources.js` now just `fetch()`s the JSON directly, and the two
+consuming call sites in `background_resources.js` moved from DOM-Element-method style to
+plain object/array access (`getElementById` → property lookup, `getElementsByTagName` +
+`.innerHTML` → plain field, `querySelector` → `Array.find`). Verified this is
+behaviorally exact for the current data: the handful of XML entities in the source
+(`&amp;`, `&lt;`, `&gt;`) all correspond to character codes already hardcoded/
+special-cased earlier in `convertSpecialChars()` (38, 60, 62, 8814, 8815), so they never
+reach the DOM-vs-plain-object code path in either version.
+
+The `backgroundState`/`backgroundStateFinal = 10` readiness gate in
+`background_load_core.js` was a hard constraint: counted exactly 10
+`BINData.increaseBackgroundState()` call sites in the original file (1 each for
+`journalAbbrevs`, `urlSpecificAdjusterList`, `publisherAddressList`, `schemata`,
+`displayOptions`, plus 1 for `charTable` itself + 4 more nested inside it for
+`generalOptions`/`redirectionSchemeFormatStrings`/`redirectionSchemes`/
+`citationFormats`) — all 10 preserved at the same logical completion points, now inside
+`.then()` callbacks instead of `onreadystatechange` handlers. A failed fetch/parse is
+caught and logged without calling `increaseBackgroundState`, matching the original's
+silent non-completion on a non-200 XHR response (`BINData.isReady()` never becomes true
+for that resource, same failure mode as before — these are all local, bundled files that
+shouldn't fail to load in normal operation).
+
+Also found, while auditing for other `XMLHttpRequest` usage: a third, unrelated call
+site in `background_interaction.js`'s `validateCitationDownload()` (checklist item 18,
+not yet addressed — separate self-contained feature).
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
@@ -150,9 +205,11 @@ end-to-end.
 
 - **Finish migrating `background_interaction.js`**: DOM script-injection rework done
   (item 15, `c3a55c7`), but still not in `service-worker.js`'s `importScripts` list
-  (checklist item 8) — needs the two remaining API fixes first (items 16, 17;
+  (checklist item 8) — needs the remaining API fixes first: items 16, 17 (
   `chrome.tabs.executeScript` in particular blocks reaching item 15's code through the
-  real popup flow, so full end-to-end testing waits on that).
+  real popup flow, so full end-to-end testing waits on that), and item 18
+  (`XMLHttpRequest` in `validateCitationDownload()`, discovered in `4b5b973` — separate,
+  self-contained feature, not yet scoped).
 - **Decide a state-persistence strategy** for `background_interaction.js`'s module-level
   variables before importing it (checklist item 10) — this is a real design decision
   (not just a mechanical port) and should get its own log entry explaining the choice.
