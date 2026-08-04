@@ -53,13 +53,16 @@ Status as audited on 2026-08-04.
 | 5 | `_execute_browser_action` command | ✅ Done (`30bbd0b`) | Renamed to `_execute_action`. |
 | 6 | Host patterns inside `optional_permissions` | ✅ Done (`30bbd0b`) | Moved to new `optional_host_permissions` key. |
 | 7 | Programmatic script injection needs `scripting` permission | ✅ Done (`30bbd0b`) | Added to `permissions`. |
-| 8 | Service worker can only load scripts via `importScripts` (classic worker) or `service_worker` entry point — MV2's flat `background.scripts` array has no direct MV3 equivalent | 🟡 In progress | `service-worker.js` currently imports `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`. **Not yet imported**, but present in the original MV2 `background.scripts` list: `background/parser/background_schema.js`, `background/parser/background_parse_bib.js`, `background/background_interaction.js`. |
+| 8 | Service worker can only load scripts via `importScripts` (classic worker) or `service_worker` entry point — MV2's flat `background.scripts` array has no direct MV3 equivalent | 🟡 In progress | `service-worker.js` now imports `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`, `background/parser/background_schema.js`, `background/parser/background_parse_bib.js` (`6b2a9f4`). **Not yet imported**, but present in the original MV2 `background.scripts` list: `background/background_interaction.js`. |
 | 9 | Code inside background scripts that is not yet known to be MV3-safe | 🟡 In progress | `background_load.js` was split into `background_load_core.js` (believed MV3-safe) and `background_load_resources.js` (flagged in `758a34c`/`c36f89c` as needing MV3 edits; edits not yet made — content is currently identical to the pre-split original). |
 | 10 | Module-level mutable state — a non-persistent (event-driven, suspendable) service worker can be torn down and restarted at any time, silently resetting top-level `var`/`let` state that MV2's persistent background page never lost | 🔴 Not started | Confirmed present in `background_interaction.js`: `optionPageId`, `lastWorkingTabId`, `allowAutoCopy`, `allowAutoDownload`. This file is not yet imported into the service worker (see item 8) — a persistence strategy (`chrome.storage.session`, or re-deriving state on demand) needs to be decided before it is. |
-| 11 | DOM APIs (`document`, `DOMParser`, `window`) — unavailable in a service worker | ✅ Audited, none found | Checked `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`. Re-check when `background_interaction.js` and `background/parser/*.js` are migrated in. |
+| 11 | DOM APIs (`document`, `DOMParser`, `window`) — unavailable in a service worker | 🟡 Partially audited | Checked and clean: `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`, `background/parser/background_schema.js`, `background/parser/background_parse_bib.js`. **Known to be present, not yet fixed**: `background_interaction.js` uses `document.createElement`/`document.getElementById`/`document.body.appendChild` in `loadAdjusterScripts()`/`flushAllGlobals()` to dynamically load site-adjuster scripts — see item 15. |
 | 12 | Blocking `webRequest`, synchronous XHR, `eval`/`new Function` — disallowed or restricted under MV3 | ✅ Audited, none found | Checked repo-wide. |
 | 13 | Remote-hosted or inline `<script>` — disallowed under MV3's stricter CSP | ✅ Audited, none found | `popup/popup.html` and `description.html` only load local script files. |
 | 14 | `chrome.extension.getBackgroundPage()` — no persistent background page exists to fetch under MV3 | ✅ Audited, none found | `background_interaction.js:772` uses `chrome.extension.getURL(...)`, not `getBackgroundPage`. Not an MV3 blocker, but `chrome.extension.getURL` is a deprecated alias for `chrome.runtime.getURL` — worth a cleanup pass when that file is migrated. |
+| 15 | `background_interaction.js` dynamically loads one of the 76 `extractors/prefselectors/*.js` (+ optional `background/preformatters/*.js`) files by injecting a `<script>` tag into the background page's own `document`, then waits on that element's `.onload` — no `document` in a service worker | 🔴 Not started | Decision: replace with `importScripts(chrome.runtime.getURL(...))` inside `loadAdjusterScripts()`. Classic (non-module) workers can call `importScripts` at any time, not just at startup, and it's synchronous — so the `.onload`-wait in `loadSiteAdjusters()` can collapse into straight-line code, and none of the 76 site files need to change (each already shadows `window`/`document`/etc. defensively, so they're agnostic to whether they're loaded via `<script>` tag or `importScripts`). Rejected alternatives: ES-module `import()` (would require rewriting all 76 files), tab-side content-script execution (changes where/when the code runs relative to the page, harder to verify as behavior-preserving). |
+| 16 | `chrome.browserAction.openPopup()` → renamed `chrome.action.openPopup()` under MV3 | 🔴 Not started | Two call sites in `background_interaction.js` (lines 604, 616). |
+| 17 | `chrome.tabs.executeScript()` → replaced by `chrome.scripting.executeScript()` under MV3 (different signature: `{target: {tabId}, files: [...]}`, callback receives an array of `InjectionResult`) | 🔴 Not started | One call site, in `injectScript()` (`background_interaction.js:680`), used once (line 893) to inject `/extractors/bib_meta.js` into the target tab. The `scripting` permission needed for this was already added to the manifest in `30bbd0b`. |
 
 When a new item is discovered, add a row rather than folding it into an existing one, so
 the table stays an accurate audit trail.
@@ -102,18 +105,30 @@ Removed the duplicated content from `background_load.js` proper, leaving
 `background_load_core.js` (believed MV3-safe) and `background_load_resources.js`
 (pending MV3 edits) as the two live files. No behavior change intended.
 
+### `6b2a9f4` — Wire background_schema.js and background_parse_bib.js into the service worker — *(`[MV3]`)*
+Added the two remaining audited-clean files from the original MV2 `background.scripts`
+list to `service-worker.js`'s `importScripts`. No source edits to either file — both
+were checked for DOM APIs, blocking APIs, and other MV3-incompatible patterns beforehand
+(checklist items 8, 11) and came back clean. Needed for `background_interaction.js`'s
+`BINParser`/`BINSchema` calls to resolve once that file is migrated in next.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
 
 ## Outstanding work / open design decisions
 
-- **Wire in the remaining original background scripts**: `background/parser/background_schema.js`,
-  `background/parser/background_parse_bib.js`, `background/background_interaction.js` are
-  not yet in `service-worker.js`'s `importScripts` list (checklist item 8).
+- **Migrate `background_interaction.js`**: still not in `service-worker.js`'s
+  `importScripts` list (checklist item 8). Needs the DOM script-injection rework
+  (item 15), the two API renames (items 16, 17), and then can be wired in.
 - **Decide a state-persistence strategy** for `background_interaction.js`'s module-level
   variables before importing it (checklist item 10) — this is a real design decision
   (not just a mechanical port) and should get its own log entry explaining the choice.
+  Current lean: leave `parsedData`/`allowAutoCopy`/`allowAutoDownload`/
+  `parsedDataContainer` as plain module state (worst case on service-worker restart is a
+  harmless re-extraction), but persist `optionPageId`/`lastWorkingTabId` via
+  `chrome.storage.session` since losing those silently breaks the `backNavigation`
+  option over a realistic idle window.
 - **Finish the MV3 edits** flagged as pending in `background_load_resources.js`
   (checklist item 9).
 - **Re-run the DOM-API and blocking-API audit** (checklist items 11–12) once the above
