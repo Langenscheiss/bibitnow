@@ -1123,49 +1123,73 @@ const BINInteraction = ( function () {
 	}
 	
 	// function that checks citation download, repeats request and sanitizes if necessary
+	// MV3: XMLHttpRequest is unavailable in a service worker; rewritten with fetch(). Preserves:
+	// withCredentials -> credentials:'include'; XHR's .timeout (which, on expiry, falls through to
+	// this function's status-check else-branch, same outcome as a non-200 response) -> AbortController
+	// + setTimeout, only started when a positive timeout value was actually given, matching XHR's own
+	// "0/unset means no timeout" default; .responseText.slice(0,200000) -> response.text() then the
+	// same slice; the exact `=== 200` status check (not an .ok/2xx range check).
+	//
+	// NOT fixed, kept as-is: the second header line below sets "Content-Type" a second time rather
+	// than "Cookie", despite its variable name and comment -- looks like a pre-existing copy/paste bug
+	// in the original. Left unchanged since "Cookie" is a forbidden header name browsers block scripts
+	// from setting regardless (true for XHR.setRequestHeader and fetch's Headers alike), so this line
+	// has never actually set a cookie either way -- the practical behavior (second value clobbers the
+	// first Content-Type, cookie value never reaches the request) is unchanged by this rewrite.
 	function validateCitationDownload(downloadData, metaData) {
 		//check download status. if -2, then try another request from global context. The latter, however, only works on the same context as the active tab, or on whitelisted URLs
 		if (downloadData != null && downloadData["citation_download_status"] == -2) {
             //check if permission request needed
             try {
-                let citation = new XMLHttpRequest();
-                citation.onreadystatechange = function() {
-                    
-                    if (this.readyState == 4) {
-                        let result = downloadData;
-                        if (this.status == 200) {
-                            result["citation_download"] = this.responseText.slice(0,200000); //restrict size to be dealt with later
-                            result["citation_download_status"] = result["citation_download"] != null && result["citation_download"] != "" ? 3 : 2; //signal whether the request has worked
-                            parseMetaData(result, metaData);
-                        } else {
-                            parseMetaData(null, metaData);
-                        }
-                        
-                    }
-                };
-                citation.open(downloadData["citation_download_method"], downloadData["citation_download"], true);
-                citation.timeout = downloadData["citation_download_timeout"];
-                citation.responseType = 'text';
-                citation.withCredentials = true;
-                
+                let headers = {};
+
                 //get content type
                 let headerContent = metaData["citation_download_content_type"];
                 if (headerContent != null && typeof(headerContent) == 'string' && headerContent.length > 0) {
-                    citation.setRequestHeader("Content-Type", headerContent);
+                    headers["Content-Type"] = headerContent;
                 }
-                
+
                 //get cookie cookie policy
                 headerContent = metaData["citation_download_cookie"];
                 if (headerContent != null && typeof(headerContent) == 'string' && headerContent.length > 0) {
-                    citation.setRequestHeader("Content-Type", headerContent);
+                    headers["Content-Type"] = headerContent;
                 }
+
+                //replicate XHR's .timeout: 0/null/undefined means no timeout, so no abort timer is started
+                let controller = new AbortController();
+                let timeoutMs = downloadData["citation_download_timeout"];
+                let timeoutId = (timeoutMs != null && timeoutMs > 0) ? setTimeout(function() { controller.abort(); }, timeoutMs) : null;
+
+                let fetchOptions = {
+                    method: downloadData["citation_download_method"],
+                    headers: headers,
+                    credentials: 'include',
+                    signal: controller.signal
+                };
 
                 //get request body from metaData again
                 if (metaData["citation_download_requestbody"] != "") {
-                    citation.send(metaData["citation_download_requestbody"]);
-                } else {
-                    citation.send();
+                    fetchOptions.body = metaData["citation_download_requestbody"];
                 }
+
+                fetch(downloadData["citation_download"], fetchOptions)
+                    .then(function(response) {
+                        if (timeoutId != null) clearTimeout(timeoutId);
+                        if (response.status == 200) {
+                            return response.text().then(function(text) {
+                                let result = downloadData;
+                                result["citation_download"] = text.slice(0,200000); //restrict size to be dealt with later
+                                result["citation_download_status"] = result["citation_download"] != null && result["citation_download"] != "" ? 3 : 2; //signal whether the request has worked
+                                parseMetaData(result, metaData);
+                            });
+                        } else {
+                            parseMetaData(null, metaData);
+                        }
+                    })
+                    .catch(function(error) {
+                        if (timeoutId != null) clearTimeout(timeoutId);
+                        parseMetaData(null, metaData);
+                    });
             } catch(exception) {
                 parseMetaData(null, metaData);
             }
