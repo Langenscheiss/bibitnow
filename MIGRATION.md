@@ -55,7 +55,7 @@ Status as audited on 2026-08-04.
 | 7 | Programmatic script injection needs `scripting` permission | ✅ Done (`30bbd0b`) | Added to `permissions`. |
 | 8 | Service worker can only load scripts via `importScripts` (classic worker) or `service_worker` entry point — MV2's flat `background.scripts` array has no direct MV3 equivalent | ✅ Done (`6ac1ed3`) | `service-worker.js` now imports all six original MV2 `background.scripts` entries: `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`, `background/parser/background_schema.js`, `background/parser/background_parse_bib.js` (`6b2a9f4`), and `background_interaction.js` (`6ac1ed3`). |
 | 9 | Code inside background scripts that is not yet known to be MV3-safe | ✅ Done (`4b5b973`) | `background_load_resources.js` (split off in `758a34c`/`c36f89c`) used `XMLHttpRequest`, which doesn't exist in a service worker — this is what was actually causing "Service worker registration failed. Status code: 15" when first loaded unpacked. Rewritten to `fetch()`; see the `4b5b973` log entry for the two XML→JSON data-file conversions this required. |
-| 10 | Module-level mutable state — a non-persistent (event-driven, suspendable) service worker can be torn down and restarted at any time, silently resetting top-level `var`/`let` state that MV2's persistent background page never lost | 🔴 Not started | Confirmed present in `background_interaction.js`: `optionPageId`, `lastWorkingTabId`, `allowAutoCopy`, `allowAutoDownload`. **This file is now imported into the service worker as of `6ac1ed3`** (item 8), so this is live/reachable, not just theoretical — a persistence strategy (`chrome.storage.session`, or re-deriving state on demand) is now a real near-term decision, not a deferred one. |
+| 10 | Module-level mutable state — a non-persistent (event-driven, suspendable) service worker can be torn down and restarted at any time, silently resetting top-level `var`/`let` state that MV2's persistent background page never lost | ✅ Done (`1d46fb5`) | `optionPageId`/`lastWorkingTabId` persisted to `chrome.storage.session` (rehydrated via a startup promise, `tabMemoryReady`, that `updateTab()`/`resetTabMemory()`/`openOptionPage()` wait on before touching either variable) — chosen because losing them silently breaks the `backNavigation` feature over a realistic idle window. Also re-registers `openOptionPage()`'s dynamic `chrome.tabs.onActivated` listener on startup when restored state says an option page tab is still open, since that registration doesn't itself persist. `parsedData`/`allowAutoCopy`/`allowAutoDownload`/`parsedDataContainer` deliberately left as plain, non-persisted state — worst case on restart is a harmless re-extraction or momentarily-stale cache, not a silently broken feature. Not yet manually tested (needs deliberately killing the service worker mid-session, not just waiting). |
 | 11 | DOM APIs (`document`, `DOMParser`, `window`) — unavailable in a service worker | ✅ Audited, none found | Checked and clean: `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`, `background/parser/background_schema.js`, `background/parser/background_parse_bib.js`, `background_interaction.js` (fixed in `c3a55c7`, see item 15). |
 | 12 | Blocking `webRequest`, synchronous XHR, `eval`/`new Function` — disallowed or restricted under MV3 | ✅ Audited, none found | Checked repo-wide. |
 | 13 | Remote-hosted or inline `<script>` — disallowed under MV3's stricter CSP | ✅ Audited, none found | `popup/popup.html` and `description.html` only load local script files. |
@@ -346,20 +346,48 @@ persistence, still open) — everything else is either done or was already audit
 and every item touching real runtime behavior (not just an audit) has now been manually
 verified in Chrome against a real site.
 
+### `1d46fb5` — Persist optionPageId/lastWorkingTabId across service worker restarts — *(`[MV3]`)*
+Addresses checklist item 10, the last open item. `optionPageId`/`lastWorkingTabId` now
+persist to `chrome.storage.session` (cleared on browser close, unlike `.local` —
+appropriate for this ephemeral, per-session tab bookkeeping; already covered by the
+existing `storage` permission). The two `var`s stay the synchronous, authoritative
+in-memory copy for the service worker's current lifetime — everything that reads them
+is unchanged. The only new requirement: the three functions that read/write them
+(`updateTab`, `resetTabMemory`, `openOptionPage`) now wait on a startup rehydration
+promise (`tabMemoryReady`) first, since there's no guarantee it resolves before a
+listener that just woke the service worker up runs.
+
+Also fixed a related gap found while designing this: `openOptionPage()` dynamically
+registers a `chrome.tabs.onActivated` listener (`resetTabMemory`) whenever an
+option-page tab is open, but that registration doesn't itself survive a restart the way
+the persisted variables now do. Re-added on startup whenever restored state says an
+option page tab is still open, preserving the invariant that this listener is active
+exactly when `optionPageId` is non-null.
+
+The other four module-level vars in this file (`parsedData`, `allowAutoCopy`,
+`allowAutoDownload`, `parsedDataContainer`) are deliberately left as plain,
+non-persisted state, per the lean already recorded above: the worst case of losing them
+on a restart is a harmless re-extraction or a momentarily-stale cache, not a silently
+broken feature.
+
+**Not yet manually tested** — this needs deliberately killing the service worker
+mid-session (not just waiting for its normal idle timeout, which is unpredictable to
+time) to actually exercise the restart-and-rehydrate path. Chrome's
+`chrome://serviceworker-internals` page (or the "Service Workers" stop control some
+Chrome versions expose in `chrome://extensions`'s dev-mode UI) can force-terminate a
+specific service worker on demand for this purpose.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
 
 ## Outstanding work / open design decisions
 
-- **Decide a state-persistence strategy** for `background_interaction.js`'s module-level
-  variables (checklist item 10) — this is a real design decision (not just a mechanical
-  port) and should get its own log entry explaining the choice. Now a near-term concern
-  since the file is live, not deferred. Current lean: leave
-  `parsedData`/`allowAutoCopy`/`allowAutoDownload`/`parsedDataContainer` as plain module
-  state (worst case on service-worker restart is a harmless re-extraction), but persist
-  `optionPageId`/`lastWorkingTabId` via `chrome.storage.session` since losing those
-  silently breaks the `backNavigation` option over a realistic idle window.
-- **Set up the per-site manual test matrix** once core functionality is working
-  end-to-end — deferred for now so effort stays on getting the extension running rather
-  than on testing infrastructure for a not-yet-working build.
+- **Manually test item 10's persistence fix** — force-terminate the service worker
+  (`chrome://serviceworker-internals`, or the dev-mode stop control in
+  `chrome://extensions`) while an option-page tab is open, then close that tab, and
+  confirm `backNavigation` still switches back to the original working tab. Not yet
+  exercised — the normal idle timeout is too unpredictable to rely on for testing this.
+- **Set up the per-site manual test matrix** now that core functionality (including the
+  full breaking-changes checklist) is done — this was deliberately deferred until the
+  extension was working end-to-end, which it now is.
