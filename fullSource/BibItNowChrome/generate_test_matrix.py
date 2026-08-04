@@ -28,8 +28,7 @@ import os
 import re
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(SCRIPT_DIR)  # fullSource/BibItNowChrome -> repo root is two up
-REPO_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+REPO_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))  # fullSource/BibItNowChrome -> repo root is two up
 
 ADJUSTER_LIST_PATH = os.path.join(SCRIPT_DIR, "nameResources", "urlSpecificAdjusterList.json")
 PREFSELECTOR_DIR = os.path.join(SCRIPT_DIR, "extractors", "prefselectors")
