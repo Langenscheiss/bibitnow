@@ -55,7 +55,7 @@ Status as audited on 2026-08-04.
 | 7 | Programmatic script injection needs `scripting` permission | ✅ Done (`30bbd0b`) | Added to `permissions`. |
 | 8 | Service worker can only load scripts via `importScripts` (classic worker) or `service_worker` entry point — MV2's flat `background.scripts` array has no direct MV3 equivalent | ✅ Done (`6ac1ed3`) | `service-worker.js` now imports all six original MV2 `background.scripts` entries: `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`, `background/parser/background_schema.js`, `background/parser/background_parse_bib.js` (`6b2a9f4`), and `background_interaction.js` (`6ac1ed3`). |
 | 9 | Code inside background scripts that is not yet known to be MV3-safe | ✅ Done (`4b5b973`) | `background_load_resources.js` (split off in `758a34c`/`c36f89c`) used `XMLHttpRequest`, which doesn't exist in a service worker — this is what was actually causing "Service worker registration failed. Status code: 15" when first loaded unpacked. Rewritten to `fetch()`; see the `4b5b973` log entry for the two XML→JSON data-file conversions this required. |
-| 10 | Module-level mutable state — a non-persistent (event-driven, suspendable) service worker can be torn down and restarted at any time, silently resetting top-level `var`/`let` state that MV2's persistent background page never lost | ✅ Done (`1d46fb5`) | `optionPageId`/`lastWorkingTabId` persisted to `chrome.storage.session` (rehydrated via a startup promise, `tabMemoryReady`, that `updateTab()`/`resetTabMemory()`/`openOptionPage()` wait on before touching either variable) — chosen because losing them silently breaks the `backNavigation` feature over a realistic idle window. Also re-registers `openOptionPage()`'s dynamic `chrome.tabs.onActivated` listener on startup when restored state says an option page tab is still open, since that registration doesn't itself persist. `parsedData`/`allowAutoCopy`/`allowAutoDownload`/`parsedDataContainer` deliberately left as plain, non-persisted state — worst case on restart is a harmless re-extraction or momentarily-stale cache, not a silently broken feature. Not yet manually tested (needs deliberately killing the service worker mid-session, not just waiting). |
+| 10 | Module-level mutable state — a non-persistent (event-driven, suspendable) service worker can be torn down and restarted at any time, silently resetting top-level `var`/`let` state that MV2's persistent background page never lost | ✅ Done (`1d46fb5`) | `optionPageId`/`lastWorkingTabId` persisted to `chrome.storage.session` (rehydrated via a startup promise, `tabMemoryReady`, that `updateTab()`/`resetTabMemory()`/`openOptionPage()` wait on before touching either variable) — chosen because losing them silently breaks the `backNavigation` feature over a realistic idle window. Also re-registers `openOptionPage()`'s dynamic `chrome.tabs.onActivated` listener on startup when restored state says an option page tab is still open, since that registration doesn't itself persist. `parsedData`/`allowAutoCopy`/`allowAutoDownload`/`parsedDataContainer` deliberately left as plain, non-persisted state — worst case on restart is a harmless re-extraction or momentarily-stale cache, not a silently broken feature. Manually verified: opened the options page, force-terminated the service worker via `chrome://serviceworker-internals`, closed the options tab, confirmed focus switched back to the original working tab. |
 | 11 | DOM APIs (`document`, `DOMParser`, `window`) — unavailable in a service worker | ✅ Audited, none found | Checked and clean: `background_url.js`, `background_load_core.js`, `background_load_resources.js`, `background_resources.js`, `background/parser/background_schema.js`, `background/parser/background_parse_bib.js`, `background_interaction.js` (fixed in `c3a55c7`, see item 15). |
 | 12 | Blocking `webRequest`, synchronous XHR, `eval`/`new Function` — disallowed or restricted under MV3 | ✅ Audited, none found | Checked repo-wide. |
 | 13 | Remote-hosted or inline `<script>` — disallowed under MV3's stricter CSP | ✅ Audited, none found | `popup/popup.html` and `description.html` only load local script files. |
@@ -370,12 +370,11 @@ non-persisted state, per the lean already recorded above: the worst case of losi
 on a restart is a harmless re-extraction or a momentarily-stale cache, not a silently
 broken feature.
 
-**Not yet manually tested** — this needs deliberately killing the service worker
-mid-session (not just waiting for its normal idle timeout, which is unpredictable to
-time) to actually exercise the restart-and-rehydrate path. Chrome's
-`chrome://serviceworker-internals` page (or the "Service Workers" stop control some
-Chrome versions expose in `chrome://extensions`'s dev-mode UI) can force-terminate a
-specific service worker on demand for this purpose.
+**Manually tested via `chrome://serviceworker-internals`** — force-terminated the
+service worker while the options page was open, closed the options tab, confirmed
+`backNavigation` correctly switched focus back to the original working tab. (First
+attempt at testing this surfaced the unrelated `chrome.extension.getURL` bug below —
+`openOptionPage()` couldn't even open the options page until that was fixed.)
 
 ### `72670bf` — Fix chrome.extension.getURL -> chrome.runtime.getURL in openOptionPage() — *(`[MV3]`)*
 Corrects checklist item 14. Attempting to manually test `1d46fb5`'s persistence fix (by
@@ -388,17 +387,38 @@ line was already flagged in item 14's original audit, but that audit concluded i
 unavailable in a service worker outright, not merely deprecated. Fixed; repo-wide grep
 confirmed it was the only `chrome.extension.*` call site in the whole Chrome build.
 
+### Final deprecated-API sweep — no commit, verification only
+With the full checklist otherwise done, re-ran a comprehensive grep across all 174 `.js`
+files in the Chrome build (not just the background files this migration touched) for
+every deprecated/unavailable-in-a-service-worker pattern found so far:
+`chrome.extension.*`, `chrome.browserAction`, `chrome.tabs.executeScript`,
+`XMLHttpRequest`, `eval`/`new Function`, `chrome.webRequest`. Every remaining hit is
+either an explanatory comment left by this migration, harmless dead commented-out code,
+or `extractors/bib_meta.js`'s legitimate content-script `XMLHttpRequest` usage (runs in
+the tab with a normal page context, never in scope for migration). Also specifically
+checked `popup/*.js` and `description.js` — never audited the way the background files
+were — and found nothing. Prompted by the `chrome.extension.getURL` miss above: that bug
+survived an earlier "looks fine by analogy" audit, so this sweep re-checked everything
+directly rather than trusting the earlier per-file audits' conclusions at face value.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
 
 ## Outstanding work / open design decisions
 
-- **Manually test item 10's persistence fix** — force-terminate the service worker
-  (`chrome://serviceworker-internals`, or the dev-mode stop control in
-  `chrome://extensions`) while an option-page tab is open, then close that tab, and
-  confirm `backNavigation` still switches back to the original working tab. Not yet
-  exercised — the normal idle timeout is too unpredictable to rely on for testing this.
-- **Set up the per-site manual test matrix** now that core functionality (including the
-  full breaking-changes checklist) is done — this was deliberately deferred until the
-  extension was working end-to-end, which it now is.
+The full breaking-changes checklist (18/18 items) is now done, manually verified in
+Chrome where the item touches real runtime behavior, and a final repo-wide sweep for
+every deprecated pattern found along the way came back clean. What's left is breadth,
+not known bugs:
+
+- **Set up the per-site manual test matrix** — deliberately deferred until core
+  functionality was solid, which it now is. ~64 site-specific adjusters
+  (`nameResources/urlSpecificAdjusterList.json`); only a handful have been spot-checked
+  so far (github.com, a Nature article, a few journal pages).
+- **No systematic audit yet of secondary features** beyond the extraction/download/
+  options-page-navigation paths this migration exercised directly — e.g. redirection
+  schemes, citation format customization, bibkey formatting, PDF fallback. These run
+  through the same now-migrated code paths, so no specific reason to expect problems,
+  but they haven't been individually exercised the way extraction and dynamic download
+  were.
