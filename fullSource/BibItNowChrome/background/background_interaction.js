@@ -464,45 +464,44 @@ const BINInteraction = ( function () {
 
 		//flush parsed data for next fetch
 		parsedData = { msgType: "background_bibdata_popup" , tab_id: "" , citation_download_status: 0  };
-		
-		//reset global prefselector object
+
+		//reset global prefselector object. Note: BINPreformatter is intentionally NOT reset here,
+		//matching original MV2 behavior -- it was never actually unset by removing the old <script>
+		//element either (that only cleaned up the DOM, it didn't undefine an already-executed global).
+		//Any stale BINPreformatter is harmless because its use downstream is gated by the fresh
+		//parsedData["preformatting"] flag set on every fetch in loadSiteAdjusters().
 		BINPrefselector = null;
-		
-		//remove any preformatting and prefselector script
-		let element = document.getElementById("preformatting");
-		if (element != null) element.parentNode.removeChild(element);
-		element = document.getElementById("prefselecting");
-		if (element != null) element.parentNode.removeChild(element);
 	}
 
-	// function to load preformatting script
+	// function to load preformatting script (MV3: via importScripts rather than injecting a <script>
+	// tag into a background page document, since a service worker has no DOM. importScripts is
+	// synchronous, so unlike the old .onload-based flow, success/failure is known immediately here.)
 	function loadAdjusterScripts(sourceList) {
-		
-		//script element ids and preformatting flag
-		const elemIds = ["prefselecting","preformatting"];
-		let preformatting = false;
 
-		//if sources available, add scripts
+		//debug labels for logging only, no longer used as DOM element ids
+		const debugLabels = ["prefselecting","preformatting"];
+		let preformatting = false;
+		let prefselectorScriptAttempted = false;
+
+		//if sources available, import scripts. Best-effort per source, same as the original: a failed
+		//load just leaves the corresponding global unset/stale and extraction continues regardless.
 		for (let i = 0; i<2; ++i) {
 			let source = sourceList[i];
 			if (source != null && source != "") {
-				
-				//add script object
-				let scrObj = document.createElement( 'script' );
-				
-				//set prefselectorSource and id
-				scrObj.setAttribute( 'src', source );
-				scrObj.setAttribute( 'id', elemIds[i] );
-				
-				//append script, later assumed that prefselectorMsg is returned by prefselector script
-				document.body.appendChild(scrObj);
+				try {
+					importScripts(chrome.runtime.getURL(source));
+					console.log('[BINInteraction] loaded adjuster script (' + debugLabels[i] + '):', source);
+				} catch (e) {
+					console.error('[BINInteraction] failed to load adjuster script (' + debugLabels[i] + '):', source, e);
+				}
+				if (i == 0) prefselectorScriptAttempted = true;
 				if (i == 1) preformatting = true;
 			}
 		}
-		
-		return preformatting;
+
+		return { preformatting, prefselectorScriptAttempted };
 	}
-	
+
 	// function to handle unparsed meta data
 	function handleMetaData(metaData) {
 		
@@ -992,38 +991,39 @@ const BINInteraction = ( function () {
 		
 		//if url registered, make another xml request to obtain prefselectors and load preformatting script, and then request data from content script in a separate step. Otherwise, simply request data from content script
 		parsedData["preformatting"] = false;
+		let prefselectorScriptAttempted = false;
 		if (prefselector != null) {
-			
+
 			//save domain and top-level domain temporarily in parsedData
 			parsedData["domain"] = prefselector.domain;
 			parsedData["top_level_domain"] = prefselector.top;
-			
+
 			//temporarily save names for preformatting script in curURL
 			curURL = prefselector.preformatter;
 			prefselector = prefselector.prefselector;
-			
+
 			//preformatting script
 			if (curURL != null && curURL != "") curURL = "/background/preformatters/" + curURL + ".js";
-			
+
 			//prefselector script
 			if (prefselector != null && prefselector != "") prefselector = "/extractors/prefselectors/" + prefselector + ".js";
-			
+
 			//load scripts
-			parsedData["preformatting"] = loadAdjusterScripts([prefselector,curURL]);
+			let loadResult = loadAdjusterScripts([prefselector,curURL]);
+			parsedData["preformatting"] = loadResult.preformatting;
+			prefselectorScriptAttempted = loadResult.prefselectorScriptAttempted;
 		}
-		
-		
-		//get prefselector
-		prefselector = document.getElementById("prefselecting");
-                
-        //send data extraction request once script is injected and prefselecting script is either loaded or determined to not be available
-		if (prefselector == null) {
+
+        //send data extraction request once prefselector script is either loaded or determined to not be available.
+        //(MV3: loadAdjusterScripts() above is synchronous via importScripts, so there is no .onload event to
+        //wait for any more -- what follows runs immediately instead of as an event callback.)
+		if (!prefselectorScriptAttempted) {
 			// request data extraction without preferred selectors, deal with pdf case here
             requestDataExtraction(tabId, { msgType: "background_request_bibdata_extractor" , dateKeywords: BINParser.getDateKeywords() , pdfFallback: "" , enablePDFFallback: enablePDFFallback });
 
 		} else {
-            
-			prefselector.onload = function () { 
+
+			(function () {
 				//set preferred selectors
 				let prefselectorMsg;
 				if (BINPrefselector == null || typeof BINPrefselector == 'undefined') {
@@ -1062,8 +1062,8 @@ const BINInteraction = ( function () {
 				}
 				
 				// adjusted data extraction request
-				requestDataExtraction(tabId, prefselectorMsg); 
-			};
+				requestDataExtraction(tabId, prefselectorMsg);
+			})();
 		}
 	}
 	
