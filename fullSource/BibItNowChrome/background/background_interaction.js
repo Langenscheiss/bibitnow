@@ -598,27 +598,21 @@ const BINInteraction = ( function () {
 				if (command === "browser_action_autocopy") {
 					//open extension popup with ability to perform auto copy
 					allowAutoCopy = true;
-					chrome.browserAction.openPopup(
-						function(response) {
-							if (chrome.runtime.lastError) {
-								doNothing();
-							} else {
-								doNothing();
-							}
-						}
-					);
+					//MV3: chrome.browserAction.openPopup -> chrome.action.openPopup, promise-based instead
+					//of callback-based. Both branches were (and still are) a no-op either way.
+					chrome.action.openPopup().then(function(response) {
+						doNothing();
+					}).catch(function(error) {
+						doNothing();
+					});
 				} else if (command === "browser_action_autodownload") {
 					//open extension popup with ability to perform auto copy
 					allowAutoDownload = true;
-					chrome.browserAction.openPopup(
-						function(response) {
-							if (chrome.runtime.lastError) {
-								doNothing();
-							} else {
-								doNothing();
-							}
-						}
-					);
+					chrome.action.openPopup().then(function(response) {
+						doNothing();
+					}).catch(function(error) {
+						doNothing();
+					});
 				}
 			}
 		}
