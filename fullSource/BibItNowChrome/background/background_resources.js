@@ -3545,8 +3545,8 @@ const BINResources = ( function () {
 			//temporary for high-low surrogate detection
 			let translated = false;
 			
-			//reference to special char list xml resource
-			const responseXML = BINData.getSpecialCharList();
+			//reference to special char list (MV3: plain object keyed by char code, from nameResources/charTable.json -- see nameResources/convert_xml_to_json.py -- rather than an XML Document, since no DOMParser is available in a service worker)
+			const specialCharTable = BINData.getSpecialCharList();
 			
 			//loop over characters in match
 			let length = match.length;
@@ -3565,8 +3565,8 @@ const BINResources = ( function () {
 				// reset translated indicator
 				translated = false;
 
-				// get char from character list 
-				char = responseXML.getElementById(char);
+				// get char from character list
+				char = specialCharTable[char];
 				//if not in list, simply add char and continue with next iteration
 				if (char == null || char == undefined) {
 					returnString += match.charAt(i);
@@ -3597,22 +3597,22 @@ const BINResources = ( function () {
 					}
 					
 					//check if character only exists in math mode, and adjust math separator if necessary
-					mathSep = char.getAttribute("mode");
+					mathSep = char.mode;
 					mathSep = (inMath || mathSep == null || mathSep != "math") ? "" : "$";
-					let str1 = char.getElementsByTagName('latex')[0].innerHTML, str2 = char.getElementsByTagName('mathlatex');
-					if (str2.length > 0 && !inMath) {
+					let str1 = char.latex, str2 = char.mathlatex;
+					if (str2 != null && !inMath) {
 						//if (str1.search(/^[]/) != "\\") str1 = " " + str1;
 						//str2 = str2[0].innerHTML;
 						//if (str2.charAt(0) != "\\") str2 = " " + str2;
-						char = "{\\ifmmode" + str2[0].innerHTML.trim() + "\\else" + str1.trim() + "\\fi}";
+						char = "{\\ifmmode" + str2.trim() + "\\else" + str1.trim() + "\\fi}";
 					} else {
 						char = "{" + mathSep + str1.replace(/\ $/,"") + mathSep + "}";
 					}
 					translated = true;
 				} else if (conversionMode == 1) {
-					let str1 = char.getElementsByTagName('abbrev');
-					if (str1.length > 0) { 
-						char = str1[0].innerHTML;
+					let str1 = char.abbrev;
+					if (str1 != null) {
+						char = str1;
 						translated = true;
 					} else {
 						char = match.charAt(i);
@@ -3915,20 +3915,20 @@ const BINResources = ( function () {
 		nameWithAnd = nameWithAnd.replace(/[^A-Za-z0-9\ ]/g,"").replace(/[\s]+/g," ").toUpperCase();
 		
 		//now search for abbreviation
-		//start with extracting all journals with same first letter
-		let list = BINData.getJournalAbbrevList().getElementById("" + name.charAt(0));
+		//start with extracting all journals with same first letter (MV3: plain object keyed by letter, array of {ident,abbrev}, from nameResources/journalAbbrevs.json -- see nameResources/convert_xml_to_json.py)
+		let list = BINData.getJournalAbbrevList()["" + name.charAt(0)];
 
 		// if not available, return empty string immediately
 		if (list == null) return "";
 		//otherwise, look for exact match
-		let abbrev = list.querySelector("journal[ident=\"" + name + "\"]");
+		let abbrev = list.find(function(journal) { return journal.ident === name; });
 		if (abbrev == null) {
-			abbrev = list.querySelector("journal[ident=\"" + nameWithAnd + "\"]");
+			abbrev = list.find(function(journal) { return journal.ident === nameWithAnd; });
 		}
 		// if not available, return empty string immediately
 		if (abbrev == null) return "";
 		//otherwise get abbreviation
-		abbrev = abbrev.getAttribute('abbrev');
+		abbrev = abbrev.abbrev;
 		// if not available, return empty string immediately
 		if (abbrev == null) return "";
 		//otherwise return trimmed journal abbreviation

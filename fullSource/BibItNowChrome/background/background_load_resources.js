@@ -1,12 +1,23 @@
 ( function () {
-	
-	// load xml for special chars, journal abbrevs and adjusters, this is, for some reason, different in Safari
-	let specialCharList = new XMLHttpRequest();
-	specialCharList.onreadystatechange = function() {
-		if (this.readyState == 4 && this.status == 200) {
-			BINData.setSpecialCharList(this.responseXML);
+
+	// load resources, this is, for some reason, different in Safari
+	// MV3: XMLHttpRequest doesn't exist in a service worker, so this uses fetch() throughout.
+	// charTable.xml/journalAbbrevs.xml are loaded as pre-converted JSON (see
+	// nameResources/charTable.json, nameResources/journalAbbrevs.json, and the conversion
+	// script nameResources/convert_xml_to_json.py) since DOMParser is not available here either.
+	// A failed fetch/parse is logged and simply never calls increaseBackgroundState() for that
+	// resource, same as a non-200 XHR response did originally -- BINData.isReady() then never
+	// becomes true, which is the same "silently stuck" failure mode as before (these are all
+	// local, extension-bundled files that should never actually fail to load in normal operation).
+	fetch(chrome.runtime.getURL('/nameResources/charTable.json'))
+		.then(function(response) {
+			if (response.status != 200) throw new Error('status ' + response.status);
+			return response.json();
+		})
+		.then(function(json) {
+			BINData.setSpecialCharList(json);
 			BINData.increaseBackgroundState();
-			
+
 			//once special chars available, fetch generalOptions and redirection schemes from local storage and update them here. Must load format strings prior to schemes!
 			const requests = [ ["generalOptions",BINData.setGeneralOptions], ["redirectionSchemeFormatStrings",BINData.setRedirectionFormatStrings],["redirectionSchemes",BINData.setRedirectionSchemes] , ["citationFormats",BINData.setCitationFormats] ];
 			for (let i = 0; i<requests.length; ++i) {
@@ -23,12 +34,11 @@
 					}
 				);
 			}
-		}
-	};
-	specialCharList.open("GET", "/nameResources/charTable.xml", true);
-	specialCharList.responseType = 'document';
-	specialCharList.send();
-	
+		})
+		.catch(function(error) {
+			console.error('[BINLoadResources] failed to load charTable.json:', error);
+		});
+
 	//fetch displayOptions from local storage and update them here
 	chrome.storage.local.get("displayOptions", function(options) {
 			if (chrome.runtime.lastError) {
@@ -42,26 +52,31 @@
 		}
 	);
 
-	//load xml for journal abbreviations 
-	let journalAbbrevList = new XMLHttpRequest();
-	journalAbbrevList.onreadystatechange = function() {
-		if (this.readyState == 4 && this.status == 200) {
-			BINData.setJournalAbbrevList(this.responseXML);
+	//load journal abbreviations
+	fetch(chrome.runtime.getURL('/nameResources/journalAbbrevs.json'))
+		.then(function(response) {
+			if (response.status != 200) throw new Error('status ' + response.status);
+			return response.json();
+		})
+		.then(function(json) {
+			BINData.setJournalAbbrevList(json);
 			BINData.increaseBackgroundState();
-		}
-	};
-	journalAbbrevList.open("GET", "/nameResources/journalAbbrevs.xml", true);
-	journalAbbrevList.responseType = 'document';
-	journalAbbrevList.send();
+		})
+		.catch(function(error) {
+			console.error('[BINLoadResources] failed to load journalAbbrevs.json:', error);
+		});
 
 	//load json for url matching
-	let urlSpecificAdjusterList = new XMLHttpRequest();
-	urlSpecificAdjusterList.onreadystatechange = function() {
-		if (this.readyState == 4 && this.status == 200) {
+	fetch(chrome.runtime.getURL('/nameResources/urlSpecificAdjusterList.json'))
+		.then(function(response) {
+			if (response.status != 200) throw new Error('status ' + response.status);
+			return response.text();
+		})
+		.then(function(responseText) {
 			//try parse to json
 			let success = true, json = [];
 			try {
-				json = JSON.parse(this.responseText);
+				json = JSON.parse(responseText);
 			} catch(exception) {
 				json =  [];
 				success = false;
@@ -72,48 +87,51 @@
 			}
 			BINData.setUrlSpecificAdjusterList(json);
 			BINData.increaseBackgroundState();
-		}
-	};
-	urlSpecificAdjusterList.open("GET", "/nameResources/urlSpecificAdjusterList.json", true);
-	urlSpecificAdjusterList.responseType = 'text';
-	urlSpecificAdjusterList.send();
-	
+		})
+		.catch(function(error) {
+			console.error('[BINLoadResources] failed to load urlSpecificAdjusterList.json:', error);
+		});
+
 	//load json for url matching
-	let publisherAddressList = new XMLHttpRequest();
-	publisherAddressList.onreadystatechange = function() {
-		if (this.readyState == 4 && this.status == 200) {
+	fetch(chrome.runtime.getURL('/nameResources/publisherInfo.json'))
+		.then(function(response) {
+			if (response.status != 200) throw new Error('status ' + response.status);
+			return response.text();
+		})
+		.then(function(responseText) {
 			let json = [[],[]];
 			try {
-				json = JSON.parse(this.responseText);
+				json = JSON.parse(responseText);
 			} catch(exception) {
 				json =  [[],[]];
 			}
 			BINData.setPublisherAddressList(json[0]);
 			BINData.setCityList(json[1]);
 			BINData.increaseBackgroundState();
-		}
-	};
-	publisherAddressList.open("GET", "/nameResources/publisherInfo.json", true);
-	publisherAddressList.responseType = 'text';
-	publisherAddressList.send();
-	
+		})
+		.catch(function(error) {
+			console.error('[BINLoadResources] failed to load publisherInfo.json:', error);
+		});
+
 	//load schemata
-	let schemata = new XMLHttpRequest();
-	schemata.onreadystatechange = function() {
-		if (this.readyState == 4 && this.status == 200) {
+	fetch(chrome.runtime.getURL('/nameResources/schemata.json'))
+		.then(function(response) {
+			if (response.status != 200) throw new Error('status ' + response.status);
+			return response.text();
+		})
+		.then(function(responseText) {
 			//try parse to json
 			let json = [];
 			try {
-				json = JSON.parse(this.responseText);
+				json = JSON.parse(responseText);
 			} catch(exception) {
 				json =  [];
 			}
 			//TODO integrity check
 			BINData.setSchemata(json);
 			BINData.increaseBackgroundState();
-		}
-	};
-	schemata.open("GET", "/nameResources/schemata.json", true);
-	schemata.responseType = 'text';
-	schemata.send();
+		})
+		.catch(function(error) {
+			console.error('[BINLoadResources] failed to load schemata.json:', error);
+		});
 }());
