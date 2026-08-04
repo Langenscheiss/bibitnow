@@ -272,16 +272,19 @@ mechanical one-line renames (exactly 156 insertions/156 deletions, one line per 
 other content touched), reviewable by re-running `rename_adjuster_globals.py` and
 diffing rather than reading line-by-line.
 
+**Verified in Chrome**: reloaded, revisited the same github.com page that originally
+surfaced the dynamic-`importScripts()` failure, re-triggered extraction — clean, no
+errors, popup produced actual bibliographic data instead of getting stuck on "loading
+page...". This is the first successful end-to-end extraction since the MV3 migration
+began, confirming checklist items 8, 9, 11, 15, and 17 all work together correctly, not
+just individually.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
 
 ## Outstanding work / open design decisions
 
-- **Re-verify extraction end-to-end** against a real site now that the static-preload
-  fix (`691b3e4`/`5d6d59b`) is in place — the previous attempt against github.com is what
-  surfaced the dynamic-`importScripts()` failure in the first place, so that's the
-  natural next test.
 - **Fix the two remaining known-broken code paths** in `background_interaction.js`:
   item 16 (`chrome.browserAction.openPopup`, Alt+W/Alt+Q shortcuts) and item 18
   (`XMLHttpRequest` in `validateCitationDownload()`, dynamic-download retry path). Both
