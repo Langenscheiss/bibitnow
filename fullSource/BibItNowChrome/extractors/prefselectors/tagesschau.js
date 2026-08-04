@@ -1,5 +1,5 @@
 /* This is a minimal working example of a "preferred selector" script. Returns an empty download link for dynamic citation (=> no export request sent!), and selects a meta tag for citation author query.*/
-var BINPrefselector = ( function () {
+var BINPrefselector_tagesschau = ( function () {
 
 	/*shadows for global variables from background context */
 	var BINData = null;

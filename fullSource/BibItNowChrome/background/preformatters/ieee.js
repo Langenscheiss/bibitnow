@@ -1,4 +1,4 @@
-var BINPreformatter = ( function () {
+var BINPreformatter_ieee = ( function () {
 
 	// a shadow as a "promise not to touch global data and variables". Must be included to be accepted!
 	var BINData = null;

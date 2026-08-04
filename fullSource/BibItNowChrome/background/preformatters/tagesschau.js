@@ -1,5 +1,5 @@
 /* Minimal working example of a preformatting script. Does not do anything :) */
-var BINPreformatter = ( function () {
+var BINPreformatter_tagesschau = ( function () {
 
 	/*shadows for global variables from background context */
 	var BINData = null;

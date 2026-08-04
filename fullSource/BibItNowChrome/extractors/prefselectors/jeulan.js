@@ -1,4 +1,4 @@
-var BINPrefselector = ( function () {
+var BINPrefselector_jeulan = ( function () {
 
 	// a shadow as a "promise not to touch global data and variables". Must be included to be accepted!
 	var BINData = null;
