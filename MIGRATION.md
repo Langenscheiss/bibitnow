@@ -61,7 +61,7 @@ Status as audited on 2026-08-04.
 | 13 | Remote-hosted or inline `<script>` — disallowed under MV3's stricter CSP | ✅ Audited, none found | `popup/popup.html` and `description.html` only load local script files. |
 | 14 | `chrome.extension.getBackgroundPage()` — no persistent background page exists to fetch under MV3 | ✅ Audited, none found | `background_interaction.js:772` uses `chrome.extension.getURL(...)`, not `getBackgroundPage`. Not an MV3 blocker, but `chrome.extension.getURL` is a deprecated alias for `chrome.runtime.getURL` — worth a cleanup pass when that file is migrated. |
 | 15 | `background_interaction.js` dynamically loads one of the 76 `extractors/prefselectors/*.js` (+ optional `background/preformatters/*.js`) files by injecting a `<script>` tag into the background page's own `document`, then waits on that element's `.onload` — no `document` in a service worker | ✅ Done (`691b3e4`, `5d6d59b`) | **Superseded design.** First attempt (`c3a55c7`) replaced the `<script>`-tag injection with `importScripts(chrome.runtime.getURL(...))` called on demand, matched to the site — but end-to-end testing against a real page (github.com) showed dynamic `importScripts()` of a new file fails in this environment ("NetworkError: ... failed to load"), confirmed down to a flat console call with zero nesting, contradicting Chrome's documented "at any time" behavior for extension service workers. Replaced with static preload: all 156 site-adjuster files load up front in `service-worker.js` (664K total, no startup-cost concern), each renamed to a unique global (`BINPrefselector_<name>`/`BINPreformatter_<name>`, mechanically, via `rename_adjuster_globals.py` — verified beforehand that all 156 files declare exactly the same shared name with zero exceptions, so this was safe) so they don't clobber each other; `loadAdjusterScripts()` now just selects the matched pair by name (`self["BINPrefselector_" + name]`) into the shared `BINPrefselector`/`BINPreformatter` bindings the rest of the codebase already reads from. Rejected alternatives (reconsidered after the dynamic-`importScripts` failure): ES-module dynamic `import()` (a different mechanism that might carry the same kind of unverified-assumption risk, and requires converting every statically-loaded background file to ES modules, not just the 156 site files); an offscreen document (would require turning the whole "background reads several properties/methods off the loaded object over the course of extraction" pattern into a message-passing protocol, since live objects can't cross `chrome.runtime.sendMessage`). |
-| 16 | `chrome.browserAction.openPopup()` → renamed `chrome.action.openPopup()` under MV3 | ✅ Done (`07833f8`) | Two call sites in `background_interaction.js`, inside the Alt+W/Alt+Q auto-copy/auto-download command handler. `chrome.action.openPopup()` is promise-based rather than callback-based; converted 1:1 (`.then()`/`.catch()` mapped to the old success/`chrome.runtime.lastError` branches) rather than collapsed, even though both branches are a no-op either way — kept the diff structurally parallel to the original for easy review. Not yet manually tested (Alt+W/Alt+Q shortcuts specifically). |
+| 16 | `chrome.browserAction.openPopup()` → renamed `chrome.action.openPopup()` under MV3 | ✅ Done and verified (`07833f8`) | Two call sites in `background_interaction.js`, inside the Alt+W/Alt+Q auto-copy/auto-download command handler. `chrome.action.openPopup()` is promise-based rather than callback-based; converted 1:1 (`.then()`/`.catch()` mapped to the old success/`chrome.runtime.lastError` branches) rather than collapsed, even though both branches are a no-op either way — kept the diff structurally parallel to the original for easy review. Manually verified working in Chrome. See below re: an unrelated Chrome shortcut-registration quirk hit while testing this. |
 | 17 | `chrome.tabs.executeScript()` → replaced by `chrome.scripting.executeScript()` under MV3 (different signature: `{target: {tabId}, files: [...]}`, callback receives an array of `InjectionResult`) | ✅ Done (`6ac1ed3`) | One call site, in `injectScript()` (`background_interaction.js:680`), used once (line 893) to inject `/extractors/bib_meta.js` into the target tab. The `scripting` permission needed for this was already added to the manifest in `30bbd0b`. Result array now holds `{result,frameId,documentId}` objects instead of raw values; unwrapped inside `injectScript()` so callers (`loadSiteAdjusters()`'s `arr[0]`) needed no changes. `onError` param still accepted-but-unused, matching `sendMsg()`'s same pattern elsewhere in the file — confirmed consistent, not a fix-worthy oversight. |
 | 18 | `XMLHttpRequest` — unavailable in a service worker | 🔴 Not started | Discovered while auditing for other `XMLHttpRequest` usage after fixing item 9. One call site, in `validateCitationDownload()` (`background_interaction.js:1143`) — the fallback path that fetches citation-download data directly from the background context (rather than the tab) when the content script's own download attempt reports status `-2`. Self-contained feature, unrelated to items 15–17; not yet scoped in detail (note: `fetch()` has no native `.timeout`, so the `citation.timeout` usage at this call site will need an `AbortController`-based equivalent, not just a rename). |
 
@@ -285,8 +285,21 @@ command handler. `chrome.action.openPopup()` is promise-based rather than
 callback-based; converted 1:1 (`.then()` for the old success branch, `.catch()` for the
 old `chrome.runtime.lastError` branch) rather than collapsed into something shorter,
 even though both branches were — and still are — a no-op either way, so the diff stays
-structurally parallel to the original and easy to verify by inspection. Not yet manually
-tested against the actual Alt+W/Alt+Q shortcuts.
+structurally parallel to the original and easy to verify by inspection.
+
+**Manual test surfaced an unrelated environmental issue, not a code defect.**
+`chrome://extensions/shortcuts` showed Alt+W/Alt+Q as "Not set" despite the manifest's
+`suggested_key` — Chrome silently skips auto-binding a suggested shortcut on conflict,
+leaving it unassigned until a user manually sets it there; nothing in the extension can
+fix that from the manifest side. Manually assigning them there made both work
+immediately, confirming this commit's `chrome.action.openPopup()` code is correct.
+Separately, Alt+C (`_execute_action`, handled entirely by Chrome — `background_interaction.js`
+has no listener for it and no code touched in this whole migration affects that path) was
+shown as bound but didn't fire, until re-entering the identical binding through the same
+shortcuts UI, after which it worked reliably across reload and full reinstall. Read as
+stale Chrome-internal shortcut-registration state from repeated unpacked-extension
+reloads during development, unrelated to any source change — noted here so a future
+reviewer hitting the same symptom doesn't mistake it for a regression.
 
 <!-- Add new entries above this line, most recent last. -->
 
@@ -294,8 +307,6 @@ tested against the actual Alt+W/Alt+Q shortcuts.
 
 ## Outstanding work / open design decisions
 
-- **Manually test the Alt+W/Alt+Q shortcuts** (item 16's `chrome.action.openPopup()`
-  conversion) — not yet exercised in Chrome, only syntax-checked.
 - **Fix the remaining known-broken code path** in `background_interaction.js`: item 18
   (`XMLHttpRequest` in `validateCitationDownload()`, dynamic-download retry path) —
   currently live in the service worker but off the path of a basic extraction.
