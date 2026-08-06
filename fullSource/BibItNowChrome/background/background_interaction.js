@@ -512,14 +512,21 @@ const BINInteraction = ( function () {
 		let preformatting = false;
 		let prefselectorScriptAttempted = false;
 
+		//BUGFIX: rename_adjuster_globals.py sanitizes hyphens to underscores when constructing each
+		//file's global name (a hyphen isn't a valid JS identifier character), e.g.
+		//"worldscientific-book" -> "BINPrefselector_worldscientific_book". prefselectorName/
+		//preformatterName here are the RAW names from urlSpecificAdjusterList.json (still hyphenated),
+		//so the same substitution must be applied before building the lookup key, or it silently never
+		//matches for any hyphenated name -- confirmed via testing to be exactly what was happening for
+		//all 11 hyphenated prefselector names and 19 hyphenated preformatter names.
 		if (prefselectorName != null && prefselectorName != "") {
 			prefselectorScriptAttempted = true;
-			BINPrefselector = self["BINPrefselector_" + prefselectorName] || null;
+			BINPrefselector = self["BINPrefselector_" + prefselectorName.replace(/-/g,"_")] || null;
 			if (BINPrefselector == null) console.error('[BINInteraction] no preloaded prefselector script for:', prefselectorName);
 		}
 		if (preformatterName != null && preformatterName != "") {
 			preformatting = true;
-			BINPreformatter = self["BINPreformatter_" + preformatterName] || null;
+			BINPreformatter = self["BINPreformatter_" + preformatterName.replace(/-/g,"_")] || null;
 			if (BINPreformatter == null) console.error('[BINInteraction] no preloaded preformatter script for:', preformatterName);
 		}
 
