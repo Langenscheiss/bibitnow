@@ -28,7 +28,7 @@ means this dimension wasn't specifically recorded when the row was tested.
 
 ## Outstanding work — sites needing additional testing
 
-As of 2026-08-06: 64/76 tested (43 clean pass, 16 partial/notable, 5 fail).
+As of 2026-08-06: 64/76 tested (47 clean pass, 16 partial/notable, 1 fail).
 
 ### Confirmed real migration bug — FIXED (`13aeef9`) and verified in Chrome
 
