@@ -428,6 +428,61 @@ script for: worldscientific-book`), not code review. Fixed by applying the ident
 `.replace(/-/g,"_")` substitution at lookup time; verified programmatically against all
 30 affected names that this produces an exact match with what the generator produces.
 
+### Post-fix ship-readiness audit — no commit, verification only
+With the `13aeef9` regression fixed and the five affected rows re-tested (see
+`MIGRATION_TEST_MATRIX.md`), did a broader code-level audit beyond the site-by-site
+testing, prompted by the request to confirm the branch is "ship-shape" rather than just
+functionally working:
+
+- **Re-ran the deprecated/unavailable-API grep sweep** (originally done as the "Final
+  deprecated-API sweep" entry above) across every `.js` file in the Chrome build again,
+  widened slightly (added `localStorage`/`sessionStorage`, explicit `document.`/`window.`
+  checks in the background files). Every hit is an explanatory comment or the legitimate
+  content-script `XMLHttpRequest` usage in `extractors/bib_meta.js` — nothing new since
+  the last sweep.
+- **Audited service-worker listener registration for wake-race safety** — a classic MV3
+  gotcha where an event can be dropped if its listener isn't registered synchronously
+  during the service worker's first turn after waking. `background_interaction.js`'s
+  top-level IIFE is not `async`, so nothing before `chrome.runtime.onMessage.addListener`
+  (and the other top-level listeners registered alongside it) can await; the
+  `chrome.storage.session` tab-memory restore (item 10) fires its `.then()` and lets the
+  rest of the synchronous top-level body — including all listener registrations —
+  continue immediately rather than blocking on it. Confirmed safe by construction, not
+  just by inspection.
+- **Traced the secondary-feature code paths** flagged as never individually audited
+  below (redirection schemes, citation format customization, bibkey formatting, PDF
+  fallback): all route through primitives already covered by this migration —
+  `chrome.storage` for persistence, `BINPrefselector.getFallbackURL()` via the now-fixed
+  static-preload lookup, and message handlers that already gate on `BINData.isReady()`
+  before touching any of this data (a pre-existing pattern, predating MV3, that happens
+  to also cover the new "service worker still mid-restart" case identically to the old
+  "background page still loading" case). No new API surface, no gap found — but this is
+  a code-level read, not the same as clicking through each feature in Chrome the way
+  extraction/download were.
+- **Checked manifest.json against the MV2 baseline directly** (`git show fb872f9:...`)
+  rather than re-deriving it from the checklist — confirms nothing was dropped:
+  `web_accessible_resources` wasn't present in MV2 and isn't needed now (nothing —
+  background or content script — calls `chrome.runtime.getURL()` on a resource a web
+  page would load directly), and the `optional_permissions`/`optional_host_permissions`
+  split matches exactly (`clipboardWrite` stayed put, the Springer host pattern moved).
+- **Checked CSP/inline-content edge cases** beyond checklist item 13's original
+  script-tag-only check: no inline event-handler attributes (`onclick=`, etc.) or
+  `javascript:` URLs in `popup/popup.html`/`description.html`, no inline `style=`
+  attributes, and no `content_security_policy` manifest override — MV3's default CSP is
+  strictly tighter than MV2's default, so this is a non-issue rather than something
+  needing a fix.
+- **One (non-functional) finding**: `service-worker.js:3` has
+  `console.log('Pulse heartbeat just to check logging works.')`, a debug leftover from
+  the very first `ce0d2f0` commit that fires on every service worker cold start (unlike
+  the other diagnostic logging in this file, which is either error-path-only or gated to
+  `onInstalled`). Left as-is pending a decision — noted here rather than changed
+  unilaterally, since it's cosmetic, not a bug.
+
+No new migration bugs found. This closes the "secondary features" item below at the
+code-audit level (browser-based exercising of those features is the only work left
+there); the "re-verify affected sites" item was separately closed by the actual
+re-testing recorded in `MIGRATION_TEST_MATRIX.md`, not by this audit.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
@@ -438,20 +493,21 @@ The full breaking-changes checklist (18/18 items) is done and manually verified 
 Chrome, and the `13aeef9` fix above closes the one migration regression the test-matrix
 effort found. What's left is breadth, not known migration bugs:
 
-- **Re-verify the sites affected by the `13aeef9` bug** now that it's fixed —
-  `elsevier-book`, `ncbi-book`, `oup-journals`, `oxford-archive`, `sciencedirect-book`
-  (previously marked passing, but that reflected generic-fallback extraction, not the
-  real adjuster) and the four freeze sites (`springer-link-book`, `wiley-book`,
-  `wiley-shop`, `worldscientific-book`, plus untested `springer-book`/`google-book`).
-  See `MIGRATION_TEST_MATRIX.md`'s "Outstanding work" section for the full list and
-  current URLs.
+- **Re-verify the sites affected by the `13aeef9` bug** — done for all 9 previously-
+  affected/frozen sites that have a real test URL (`ncbi-book`, `oup-journals`,
+  `oxford-archive`, `elsevier-book`, `sciencedirect-book`, `springer-link-book`,
+  `wiley-book`, `wiley-shop`, `worldscientific-book`; see the matrix for results,
+  including the new journal-on-`@book` pattern the fix exposed on 4 sites —
+  deliberately deferred, not a blocker). Still outstanding: `springer-book` and
+  `google-book`, both blocked on separate issues unrelated to the lookup-key bug (no
+  test URL found yet / a Google redirect that dodges the adjuster's scheme).
 - **Finish the remaining ~12 untested sites** in the matrix — several deferred pending
   an `urlSpecificAdjusterList.json` domain update (`aip`, `degruyter`, `jeulan`, `osa`,
   `webofscience` all appear to have moved to domains the adjuster list predates), a few
   marked untestable (defunct/redirected sites), a couple deferred for other reasons.
-- **No systematic audit yet of secondary features** beyond the extraction/download/
-  options-page-navigation paths this migration exercised directly — e.g. redirection
-  schemes, citation format customization, bibkey formatting, PDF fallback. These run
-  through the same now-migrated code paths, so no specific reason to expect problems,
-  but they haven't been individually exercised the way extraction and dynamic download
-  were.
+- **Secondary features** (redirection schemes, citation format customization, bibkey
+  formatting, PDF fallback) — code-level audited clean (see the "Post-fix ship-readiness
+  audit" entry above: no new API surface, all gated by the same `BINData.isReady()`
+  pattern already covering the SW-restart case). Not yet individually clicked through in
+  Chrome the way extraction and dynamic download were — lower-risk than a functional
+  unknown, since the code path is shared with what's already been tested, but still open.
