@@ -710,15 +710,17 @@ const BINInteraction = ( function () {
                 })
                 .catch(function(error) {
                     console.error(error);
+                    if (onError != null) onError(error);
                 });
     }
-    
+
     // function to send messages
 	function sendMsg(message, handler, tabId = null, errorHandler = null) {
         if (tabId == null || typeof(tabId) != 'number') {
             chrome.runtime.sendMessage(message, function(response) {
                     if (chrome.runtime.lastError) {
                         console.error(chrome.runtime.lastError);
+                        if (errorHandler != null) errorHandler(chrome.runtime.lastError);
                     } else {
                         handler(response);
                     }
@@ -728,6 +730,7 @@ const BINInteraction = ( function () {
             chrome.tabs.sendMessage(tabId, message, function(response) {
                     if (chrome.runtime.lastError) {
                         console.error(chrome.runtime.lastError);
+                        if (errorHandler != null) errorHandler(chrome.runtime.lastError);
                     } else {
                         handler(response);
                     }
@@ -1170,6 +1173,35 @@ const BINInteraction = ( function () {
 		}
 	}
 	
+	// SECURITY (see MIGRATION.md's general security audit entry): downloadData["citation_download"]
+	// traces back to a DOM selector read off the page by bib_meta.js/a site-specific prefselector, so
+	// it's page-controlled, not developer-controlled. validateCitationDownload() below fetches it with
+	// credentials:'include' from the privileged service worker context -- this allowlist is what the
+	// existing comment on that function ("only works on the same context as the active tab, or on
+	// whitelisted URLs") already described as the intent, but the code never actually enforced it.
+	// Restricts the destination's origin to either the tab's own origin (metaData["citation_url_nopath"],
+	// always derived from window.location.href, never page-content-derived) or the one legitimate
+	// cross-origin case this feature exists for (Nature articles' citation link points to Springer's
+	// citation-needed.springer.com -- see springer.js's formatCitationLink() and the optional host
+	// permission in manifest.json). Defense-in-depth: today's CORS/host-permissions model already blocks
+	// reading a response from anywhere else, but this makes the extension's own code enforce the
+	// restriction rather than relying on that.
+	const ALLOWED_DOWNLOAD_ORIGINS = ["https://citation-needed.springer.com"];
+	function isAllowedDownloadOrigin(url, metaData) {
+		let origin;
+		try {
+			origin = new URL(url).origin;
+		} catch (error) {
+			return false;
+		}
+		if (ALLOWED_DOWNLOAD_ORIGINS.includes(origin)) return true;
+		try {
+			return origin === new URL(metaData["citation_url_nopath"]).origin;
+		} catch (error) {
+			return false;
+		}
+	}
+
 	// function that checks citation download, repeats request and sanitizes if necessary
 	// MV3: XMLHttpRequest is unavailable in a service worker; rewritten with fetch(). Preserves:
 	// withCredentials -> credentials:'include'; XHR's .timeout (which, on expiry, falls through to
@@ -1187,6 +1219,12 @@ const BINInteraction = ( function () {
 	function validateCitationDownload(downloadData, metaData) {
 		//check download status. if -2, then try another request from global context. The latter, however, only works on the same context as the active tab, or on whitelisted URLs
 		if (downloadData != null && downloadData["citation_download_status"] == -2) {
+            //enforce the allowlist described in the comment above -- fail closed, same recovery path as a failed fetch
+            if (!isAllowedDownloadOrigin(downloadData["citation_download"], metaData)) {
+                console.error('[BINInteraction] citation download destination not in allowlist, aborting:', downloadData["citation_download"]);
+                parseMetaData(null, metaData);
+                return;
+            }
             //check if permission request needed
             try {
                 let headers = {};
@@ -1631,10 +1669,7 @@ const BINInteraction = ( function () {
 					//send in any case acknowledgement response to avoid error messages
 					sendResponse( { received: true } );
 				}
-				
-				//send in any case acknowledgement response to avoid error messages
-				sendResponse( { received: true } );
-				
+
 				return true;
 			case "update_citation_formats_background":
 				
@@ -1701,10 +1736,7 @@ const BINInteraction = ( function () {
 					//send in any case acknowledgement response to avoid error messages
                     sendResponse( { received: true } );
 				}
-				
-				//send in any case acknowledgement response to avoid error messages
-				sendResponse( { received: true } );
-				
+
 				return true;
 		}
 	}

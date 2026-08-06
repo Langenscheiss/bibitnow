@@ -543,6 +543,65 @@ build, so cross-browser CSP/URL-scheme enforcement isn't something to lean on
 long-term. Not fixed as part of this audit (verification only, per the same convention
 as the other audit entries) — see "Outstanding work" below.
 
+### Second security review and fixes — no version bump, background_interaction.js only
+A separate, independent security audit was run against this branch and its findings were
+evaluated against the actual code (not taken at face value) before acting on any of them.
+Verdict on each:
+
+- **High: privileged credentialed fetch, no destination allowlist.** Confirmed as
+  described — `validateCitationDownload()`'s `fetch(downloadData["citation_download"],
+  {credentials:'include', ...})` had no restriction on the destination, and that URL/
+  method/headers/body all trace back to a DOM selector read off the page (`bib_meta.js`
+  and the site-specific prefselectors). But the "High" severity/"lets a hostile site
+  drive credentialed requests" framing overstates it: this extension has no broad
+  `host_permissions` (only `activeTab` plus the optional, user-consented
+  `citation-needed.springer.com` host permission — see checklist item 18 above), so
+  reading a cross-origin response is already blocked by ordinary CORS for anywhere else,
+  and any state-changing "blind" request a hostile page could get this fetch to make to
+  a third party, that same page could already make itself via its own script or a plain
+  `<form>` submission, with zero help from the extension. This path only runs as a
+  same-privilege retry after the content script's own in-page attempt already failed
+  (`citation_download_status == -2`). Net: a real design weakness worth hardening as
+  defense-in-depth, not an active privilege escalation. **Fixed anyway**: added
+  `isAllowedDownloadOrigin()`, restricting the destination to either the tab's own
+  origin (`metaData["citation_url_nopath"]`, always derived from
+  `window.location.href`, never page-content-derived) or `citation-needed.springer.com`
+  specifically (the one legitimate cross-origin case this feature exists for — see
+  `springer.js`'s `formatCitationLink()`). This is, in fact, exactly what the
+  function's own pre-existing comment already claimed happened ("only works on the same
+  context as the active tab, or on whitelisted URLs") — the code just never actually
+  enforced it. Verified no preformatter besides `springer.js` returns an absolute
+  cross-origin URL from `formatCitationLink()` (grepped all 76 for hardcoded
+  `https://` destinations), so this can't silently break any other site's dynamic
+  download.
+- **Medium: message handlers don't authenticate `sender`.** Confirmed, and matches this
+  branch's own earlier security-audit entry above almost verbatim. Not fixed — no
+  `externally_connectable` and no static `content_scripts` means arbitrary web pages
+  can't reach `handleMessage()` today, so there's no concrete exploit to close, but it's
+  recorded as outstanding hardening (see below).
+- **Medium: `injectScript()`'s `onError` and `sendMsg()`'s `errorHandler` params were
+  accepted but never called** (`console.error()`-only on failure). Confirmed by reading
+  both functions. **Fixed**: both now invoke the passed-in handler after logging.
+  Checked every call site first — `prepareDataExtraction()`'s `handleError` (falls back
+  to `loadSiteAdjusters()`), `requestCitationDownload()`'s inline handler (calls
+  `parseMetaData(null, metaData)`), and the PDF-fallback handler in
+  `requestDataExtraction()` — all are genuine, already-written one-shot recovery paths
+  that were simply unreachable before; none recurse back into the failing call, so
+  wiring them up doesn't risk a retry loop.
+- **Medium: `update_redirection_schemes_background`/`update_citation_formats_background`
+  each called `sendResponse()` twice** — once with the real payload inside the branch,
+  then unconditionally again with `{received:true}`. Confirmed by reading both `case`
+  blocks. Chrome silently drops the second call, so the caller always got the correct
+  first response — no functional bug today, just dead/misleading code. **Fixed**:
+  removed the trailing unconditional call in both cases.
+- **Low: header bug (`Content-Type` set twice instead of `Cookie`).** Not a new finding
+  — already documented as a deliberately-preserved, pre-existing MV2 bug (checklist item
+  18 above). Left as-is, same reasoning as before.
+
+**Outstanding, not fixed in this pass**: sender authentication on `handleMessage()`.
+Low urgency today (no external messaging surface exists), but if `externally_connectable`
+or a declarative `content_scripts` entry is ever added, this needs revisiting first.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
@@ -577,3 +636,7 @@ effort found. What's left is breadth, not known migration bugs:
   `/^http[s]?:\/\//` check the generic fallback already uses before every
   `doiLink.href = href` / `redirectionLink.href = ...` assignment in
   `setDOILink()`/`setRedirectionLink()` (`popup_interaction.js`).
+- **`handleMessage()` doesn't authenticate `sender`** — flagged by the second security
+  review above. Not exploitable today (no `externally_connectable`, no static
+  `content_scripts`), so left open rather than fixed; revisit if either of those is ever
+  added.
