@@ -31,8 +31,21 @@ chrome.runtime.onInstalled.addListener(() => {
   console.log('[SW] BINResources loaded?', typeof BINResources === 'object');
   console.log('[SW] BINSchema loaded?', typeof BINSchema === 'object');
   console.log('[SW] BINParser loaded?', typeof BINParser === 'object');
-  console.log('[SW] adjuster scripts loaded?', BIN_ADJUSTER_SCRIPTS.length,
-    'sample:', typeof BINPrefselector_github === 'object', typeof BINPreformatter_acm === 'object');
+  // Verify every entry in BIN_ADJUSTER_SCRIPTS actually resolved to its expected global,
+  // not just a same-count sample of two -- mirrors rename_adjuster_globals.py's own
+  // name derivation (directory picks BINPrefselector_/BINPreformatter_, hyphens in the
+  // filename become underscores). This is exactly the class of bug checklist item 15 in
+  // MIGRATION.md found (the lookup key and the actual global silently never matching for
+  // hyphenated names), so a full check here catches a repeat of it immediately on load
+  // rather than only when a hyphenated site happens to get tested.
+  const missingAdjusterGlobals = BIN_ADJUSTER_SCRIPTS.map((path) => {
+    const [, kind, stem] = path.match(/\/(prefselectors|preformatters)\/([^/]+)\.js$/);
+    const globalName = (kind === 'prefselectors' ? 'BINPrefselector_' : 'BINPreformatter_') + stem.replace(/-/g, '_');
+    return typeof self[globalName] === 'object' ? null : globalName;
+  }).filter(Boolean);
+  console.log('[SW] adjuster globals resolved?',
+    (BIN_ADJUSTER_SCRIPTS.length - missingAdjusterGlobals.length) + '/' + BIN_ADJUSTER_SCRIPTS.length,
+    missingAdjusterGlobals.length ? { missing: missingAdjusterGlobals } : '(all present)');
   // BINInteraction's IIFE has no return statement (runs purely for its listener-registration
   // side effects), so checking typeof BINInteraction wouldn't be meaningful -- check that its
   // chrome.runtime.onMessage listener actually got registered instead.
