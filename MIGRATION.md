@@ -60,7 +60,7 @@ Status as audited on 2026-08-04.
 | 12 | Blocking `webRequest`, synchronous XHR, `eval`/`new Function` — disallowed or restricted under MV3 | ✅ Audited, none found | Checked repo-wide. |
 | 13 | Remote-hosted or inline `<script>` — disallowed under MV3's stricter CSP | ✅ Audited, none found | `popup/popup.html` and `description.html` only load local script files. |
 | 14 | `chrome.extension.getBackgroundPage()` — no persistent background page exists to fetch under MV3 | ✅ Done (`72670bf`) | `getBackgroundPage` itself: audited, no calls found anywhere. **But the original audit here was wrong** — it found `background_interaction.js`'s `chrome.extension.getURL(...)` call and concluded "not an MV3 blocker, just a deprecated alias," reasoning by analogy from `chrome.runtime.getURL` rather than actually testing it. It's not just deprecated — `chrome.extension` is unavailable in a service worker at all. Only caught when `openOptionPage()` was manually exercised for the first time (clicking "Global Options→" in the popup): `TypeError: chrome.extension.getURL is not a function`, silently doing nothing visible in the popup itself (the error only showed in the service worker console). Fixed to `chrome.runtime.getURL`; repo-wide grep confirmed it was the only `chrome.extension.*` call site in the whole Chrome build. Left here as a reminder that "looks like a harmless deprecated alias" is a claim to verify, not assume — same lesson as item 15's original `importScripts` "at any time" mistake. |
-| 15 | `background_interaction.js` dynamically loads one of the 76 `extractors/prefselectors/*.js` (+ optional `background/preformatters/*.js`) files by injecting a `<script>` tag into the background page's own `document`, then waits on that element's `.onload` — no `document` in a service worker | ✅ Done (`691b3e4`, `5d6d59b`) | **Superseded design.** First attempt (`c3a55c7`) replaced the `<script>`-tag injection with `importScripts(chrome.runtime.getURL(...))` called on demand, matched to the site — but end-to-end testing against a real page (github.com) showed dynamic `importScripts()` of a new file fails in this environment ("NetworkError: ... failed to load"), confirmed down to a flat console call with zero nesting, contradicting Chrome's documented "at any time" behavior for extension service workers. Replaced with static preload: all 156 site-adjuster files load up front in `service-worker.js` (664K total, no startup-cost concern), each renamed to a unique global (`BINPrefselector_<name>`/`BINPreformatter_<name>`, mechanically, via `rename_adjuster_globals.py` — verified beforehand that all 156 files declare exactly the same shared name with zero exceptions, so this was safe) so they don't clobber each other; `loadAdjusterScripts()` now just selects the matched pair by name (`self["BINPrefselector_" + name]`) into the shared `BINPrefselector`/`BINPreformatter` bindings the rest of the codebase already reads from. Rejected alternatives (reconsidered after the dynamic-`importScripts` failure): ES-module dynamic `import()` (a different mechanism that might carry the same kind of unverified-assumption risk, and requires converting every statically-loaded background file to ES modules, not just the 156 site files); an offscreen document (would require turning the whole "background reads several properties/methods off the loaded object over the course of extraction" pattern into a message-passing protocol, since live objects can't cross `chrome.runtime.sendMessage`). |
+| 15 | `background_interaction.js` dynamically loads one of the 76 `extractors/prefselectors/*.js` (+ optional `background/preformatters/*.js`) files by injecting a `<script>` tag into the background page's own `document`, then waits on that element's `.onload` — no `document` in a service worker | ✅ Done (`691b3e4`, `5d6d59b`, `13aeef9`) | **Bug found and fixed via the per-site test matrix**: `691b3e4`'s `loadAdjusterScripts()` built its lookup key from the raw, unhyphenated-unaware name (`"BINPrefselector_" + name`), but `5d6d59b`'s `rename_adjuster_globals.py` sanitizes hyphens to underscores when constructing each file's actual global. These never matched for any of the 11 hyphenated prefselector names / 19 hyphenated preformatter names — silently degrading those sites to generic-fallback extraction, and for 4 of them (`springer-link-book`, `wiley-book`, `wiley-shop`, `worldscientific-book`) triggering an uncaught exception downstream that hung the popup indefinitely. Found via live testing (not code review) — see `MIGRATION_TEST_MATRIX.md`. Fixed in `13aeef9` by applying the identical `.replace(/-/g,"_")` at lookup time; verified programmatically against all 30 affected names that this produces an exact match. **This is the one finding across the entire test-matrix effort that was an actual migration regression** — everything else traced to pre-existing site-adjuster staleness. Re-verification of the previously-affected rows is outstanding, see `MIGRATION_TEST_MATRIX.md`'s "Outstanding work" section. **Superseded design** (original entry, kept for context): First attempt (`c3a55c7`) replaced the `<script>`-tag injection with `importScripts(chrome.runtime.getURL(...))` called on demand, matched to the site — but end-to-end testing against a real page (github.com) showed dynamic `importScripts()` of a new file fails in this environment ("NetworkError: ... failed to load"), confirmed down to a flat console call with zero nesting, contradicting Chrome's documented "at any time" behavior for extension service workers. Replaced with static preload: all 156 site-adjuster files load up front in `service-worker.js` (664K total, no startup-cost concern), each renamed to a unique global (`BINPrefselector_<name>`/`BINPreformatter_<name>`, mechanically, via `rename_adjuster_globals.py` — verified beforehand that all 156 files declare exactly the same shared name with zero exceptions, so this was safe) so they don't clobber each other; `loadAdjusterScripts()` now just selects the matched pair by name (`self["BINPrefselector_" + name]`) into the shared `BINPrefselector`/`BINPreformatter` bindings the rest of the codebase already reads from. Rejected alternatives (reconsidered after the dynamic-`importScripts` failure): ES-module dynamic `import()` (a different mechanism that might carry the same kind of unverified-assumption risk, and requires converting every statically-loaded background file to ES modules, not just the 156 site files); an offscreen document (would require turning the whole "background reads several properties/methods off the loaded object over the course of extraction" pattern into a message-passing protocol, since live objects can't cross `chrome.runtime.sendMessage`). |
 | 16 | `chrome.browserAction.openPopup()` → renamed `chrome.action.openPopup()` under MV3 | ✅ Done and verified (`07833f8`) | Two call sites in `background_interaction.js`, inside the Alt+W/Alt+Q auto-copy/auto-download command handler. `chrome.action.openPopup()` is promise-based rather than callback-based; converted 1:1 (`.then()`/`.catch()` mapped to the old success/`chrome.runtime.lastError` branches) rather than collapsed, even though both branches are a no-op either way — kept the diff structurally parallel to the original for easy review. Manually verified working in Chrome. See below re: an unrelated Chrome shortcut-registration quirk hit while testing this. |
 | 17 | `chrome.tabs.executeScript()` → replaced by `chrome.scripting.executeScript()` under MV3 (different signature: `{target: {tabId}, files: [...]}`, callback receives an array of `InjectionResult`) | ✅ Done (`6ac1ed3`) | One call site, in `injectScript()` (`background_interaction.js:680`), used once (line 893) to inject `/extractors/bib_meta.js` into the target tab. The `scripting` permission needed for this was already added to the manifest in `30bbd0b`. Result array now holds `{result,frameId,documentId}` objects instead of raw values; unwrapped inside `injectScript()` so callers (`loadSiteAdjusters()`'s `arr[0]`) needed no changes. `onError` param still accepted-but-unused, matching `sendMsg()`'s same pattern elsewhere in the file — confirmed consistent, not a fix-worthy oversight. |
 | 18 | `XMLHttpRequest` — unavailable in a service worker | ✅ Done and verified (`489a25e`) | One call site, in `validateCitationDownload()` — the fallback path that fetches citation-download data directly from the background context (rather than the tab) when the content script's own download attempt reports status `-2`. Rewritten with `fetch()`: `withCredentials` → `credentials:'include'`, XHR's `.timeout` → `AbortController`+`setTimeout` (only started for a positive timeout, matching XHR's "0/unset means no timeout"), exact `=== 200` status check preserved. Found and deliberately left unfixed: a pre-existing copy/paste bug where the "cookie" header line actually sets `Content-Type` a second time instead of `Cookie` — harmless either way since `Cookie` is a forbidden header name browsers block scripts from setting regardless, so fixing it now would be a first-time behavior change disguised as a platform migration. Manually verified against a real Nature article, both the CORS-blocked-before-permission and successful-after-permission branches. |
@@ -401,21 +401,54 @@ were — and found nothing. Prompted by the `chrome.extension.getURL` miss above
 survived an earlier "looks fine by analogy" audit, so this sweep re-checked everything
 directly rather than trusting the earlier per-file audits' conclusions at face value.
 
+### Per-site test matrix (64/76 sites) and the `13aeef9` bug fix
+Set up `MIGRATION_TEST_MATRIX.md` and `generate_test_matrix.py` once the checklist above
+was done and core functionality was solid (`5493424`), then worked through the sites
+manually over several sessions. Full detail — every site's result, every issue found and
+its status — lives in that file, not duplicated here; this entry covers only the
+headline result and the one fix that belongs in this log.
+
+Of everything found across 64 tested sites, exactly one traced back to an actual MV3
+migration regression; every other issue (stale CSS selectors, a shared RIS-format-
+detection mismatch, assorted missing fields, various site-access/domain quirks) was
+individually confirmed via `git log --follow -p` to predate the migration.
+
+The one real bug (`13aeef9`): `loadAdjusterScripts()` (added in `691b3e4`) built its
+lookup key from the raw name in `urlSpecificAdjusterList.json`
+(`self["BINPrefselector_" + name]`), but `rename_adjuster_globals.py` (`5d6d59b`)
+sanitizes hyphens to underscores when constructing each file's actual global name — a
+hyphen isn't a valid JS identifier character. The two were never reconciled, so the
+lookup silently failed for every hyphenated prefselector/preformatter name: 11
+prefselector names and 19 preformatter names (including 8 Amazon country variants).
+Effect ranged from silent degradation to generic-fallback-only extraction, up to an
+uncaught exception downstream that hung the popup indefinitely for four sites
+(`springer-link-book`, `wiley-book`, `wiley-shop`, `worldscientific-book`) — found via
+a live test in Chrome (the service worker console showing `no preloaded prefselector
+script for: worldscientific-book`), not code review. Fixed by applying the identical
+`.replace(/-/g,"_")` substitution at lookup time; verified programmatically against all
+30 affected names that this produces an exact match with what the generator produces.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
 
 ## Outstanding work / open design decisions
 
-The full breaking-changes checklist (18/18 items) is now done, manually verified in
-Chrome where the item touches real runtime behavior, and a final repo-wide sweep for
-every deprecated pattern found along the way came back clean. What's left is breadth,
-not known bugs:
+The full breaking-changes checklist (18/18 items) is done and manually verified in
+Chrome, and the `13aeef9` fix above closes the one migration regression the test-matrix
+effort found. What's left is breadth, not known migration bugs:
 
-- **Set up the per-site manual test matrix** — deliberately deferred until core
-  functionality was solid, which it now is. ~64 site-specific adjusters
-  (`nameResources/urlSpecificAdjusterList.json`); only a handful have been spot-checked
-  so far (github.com, a Nature article, a few journal pages).
+- **Re-verify the sites affected by the `13aeef9` bug** now that it's fixed —
+  `elsevier-book`, `ncbi-book`, `oup-journals`, `oxford-archive`, `sciencedirect-book`
+  (previously marked passing, but that reflected generic-fallback extraction, not the
+  real adjuster) and the four freeze sites (`springer-link-book`, `wiley-book`,
+  `wiley-shop`, `worldscientific-book`, plus untested `springer-book`/`google-book`).
+  See `MIGRATION_TEST_MATRIX.md`'s "Outstanding work" section for the full list and
+  current URLs.
+- **Finish the remaining ~12 untested sites** in the matrix — several deferred pending
+  an `urlSpecificAdjusterList.json` domain update (`aip`, `degruyter`, `jeulan`, `osa`,
+  `webofscience` all appear to have moved to domains the adjuster list predates), a few
+  marked untestable (defunct/redirected sites), a couple deferred for other reasons.
 - **No systematic audit yet of secondary features** beyond the extraction/download/
   options-page-navigation paths this migration exercised directly — e.g. redirection
   schemes, citation format customization, bibkey formatting, PDF fallback. These run
