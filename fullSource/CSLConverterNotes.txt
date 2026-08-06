@@ -1,0 +1,12 @@
+version 0.903
+
+So far, not all file formats, elements and attributes are supported. Specifically, BibItNow! currently does not support the following:
+0.) Dependent styles. Each csl file is treated as an independent style with all layout instructions for citations and/or bibliography entries included. 
+0.) Meta data in info elements. BibItNow! so far only supports a format name, which is extracted from the style info tag. Any other meta data is ignored.
+1.) Any element or attribute specifying the formatting and ordering of citations within the context of a larger citation sequence or bibliography. These are not supported because BibItNow! can only obtain one citation at a time, and is hence not aware of its eventual context. Unsupported elements and attributes are all those listed under 
+"Style behavior -> Disambiguation,Cite grouping,Cite collapsing,Note distance,whitespace,reference grouping" and "Sorting -> Sorting variables,sorting macros" and "Names -> Name -> et-al-subsequent-min,et-al-subsequent-use-first" on https://docs.citationstyles.org/en/stable/specification.html#namespacing.
+2.) Any element or attribute affecting font properties. These are not supported because BibItNow! provides output via a simple text field
+which can only display bare characters included in the UTF8 charset. Unsupported attributes are "font-style,font-variant,font-weight,text-decoration,vertical-align,display".
+3.) Any attributes or options depending on or specifying placement of name particles. BibItNow! currently has no way of distinguishing between dropping and non-dropping name particles, so it interprets all name particles as part of the family name, effectively making them non-dropping.
+4.) Any locators and number variables apart from page, issue, volume, as none other are currently supported internally (more to be added soon^tm).
+4.) BibItNow! supports less citation types and bibfields than CSL. Most Unsupported types and bibfields are ignored, some are translated to a reasonable fallback. In conditionals, unrecognized types and fields are treated as not matching.
