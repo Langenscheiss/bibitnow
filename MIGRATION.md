@@ -471,12 +471,14 @@ functionally working:
   attributes, and no `content_security_policy` manifest override — MV3's default CSP is
   strictly tighter than MV2's default, so this is a non-issue rather than something
   needing a fix.
-- **One (non-functional) finding**: `service-worker.js:3` has
+- **One (non-functional) finding, since fixed**: `service-worker.js:3` had
   `console.log('Pulse heartbeat just to check logging works.')`, a debug leftover from
-  the very first `ce0d2f0` commit that fires on every service worker cold start (unlike
+  the very first `ce0d2f0` commit that fired on every service worker cold start (unlike
   the other diagnostic logging in this file, which is either error-path-only or gated to
-  `onInstalled`). Left as-is pending a decision — noted here rather than changed
-  unilaterally, since it's cosmetic, not a bug.
+  `onInstalled`). Removed — it had served its original purpose (confirming the very
+  first service worker registration attempt actually ran) long before this audit and had
+  no ongoing diagnostic value once every other check in this file, and the checklist
+  itself, was passing.
 
 No new migration bugs found. This closes the "secondary features" item below at the
 code-audit level (browser-based exercising of those features is the only work left

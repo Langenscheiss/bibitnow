@@ -1,8 +1,5 @@
 // background/service-worker.js
 
-console.log('Pulse heartbeat just to check logging works.');
-
-
 // Keep the worker as a classic worker (no "type": "module") so we can use importScripts.
 importScripts(
   './background_url.js',
