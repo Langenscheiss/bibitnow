@@ -602,6 +602,28 @@ Verdict on each:
 Low urgency today (no external messaging surface exists), but if `externally_connectable`
 or a declarative `content_scripts` entry is ever added, this needs revisiting first.
 
+### Fixed the unsanitized `doiLink.href` assignment from the general security audit
+Closes the finding from the "General security audit" entry above. Re-reading
+`setDOILink()`/`setRedirectionLink()` (`popup_interaction.js`) to design the fix
+narrowed the scope from what that entry originally said: `setRedirectionLink()` already
+validates its `link` (`link.search(/^http[s]?:\/\//) == -1) return;`, so it needed no
+change. Of `setDOILink()`'s four `doiLink.href = href` assignments, three build `href`
+from a fixed `https://...` string literal (DOI, ISBN/Google-Books, eprint/Scholar
+branches) — page data only ever gets appended after that hardcoded prefix, so none of
+those three can become a `javascript:` URI regardless of input. Only the fourth branch
+(`bibFieldData[16]`, the raw "url" field, assigned with no prefix) was the real gap —
+this is the branch reachable from the 13 site-specific prefselectors that read
+`citation_url` straight from page content (`og:url` meta tags, `link[rel=canonical]`,
+etc.).
+
+Fixed with a one-line guard on that branch only:
+`href.search(/^http[s]?:\/\//) != -1`, reusing the exact pattern already used twice
+elsewhere in this codebase (`setRedirectionLink()`'s own check, and `bib_meta.js`'s
+`citation_url` fallback-to-`window.location.href` validation) rather than introducing a
+new one. On failure, the branch does nothing — `doiLink` stays in the disabled
+"Not available." state `setDOILink()` already sets by default at the top of the
+function, so no new failure mode needed designing.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
@@ -630,12 +652,6 @@ effort found. What's left is breadth, not known migration bugs:
   pattern already covering the SW-restart case). Not yet individually clicked through in
   Chrome the way extraction and dynamic download were — lower-risk than a functional
   unknown, since the code path is shared with what's already been tested, but still open.
-- **Unsanitized `doiLink.href` assignment** found by the general security audit above —
-  pre-existing (predates this migration), likely inert under MV3's CSP + `target=
-  "_blank"`, but not defended by the extension's own code. Fix: apply the same
-  `/^http[s]?:\/\//` check the generic fallback already uses before every
-  `doiLink.href = href` / `redirectionLink.href = ...` assignment in
-  `setDOILink()`/`setRedirectionLink()` (`popup_interaction.js`).
 - **`handleMessage()` doesn't authenticate `sender`** — flagged by the second security
   review above. Not exploitable today (no `externally_connectable`, no static
   `content_scripts`), so left open rather than fixed; revisit if either of those is ever

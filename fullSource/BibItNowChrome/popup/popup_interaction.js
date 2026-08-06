@@ -495,7 +495,11 @@ const BINPopup = ( function () {
 				}
 			} else if (googleScholar != -2 && bibFieldData[30]["citation_url"] != 0) {
 				href = bibFieldData[16];
-				if (href != "") {
+				//SECURITY: unlike the other branches above, this href is page-extracted (some
+				//prefselectors read citation_url straight from page content, e.g. og:url) rather than
+				//built from a fixed https:// prefix -- validate the scheme before assigning, same check
+				//already used for setRedirectionLink()'s link and bib_meta.js's citation_url fallback.
+				if (href != "" && href.search(/^http[s]?:\/\//) != -1) {
 					doiLink.href = href;
 					doiLink.innerText = href;
 					doiLink.title = href;
