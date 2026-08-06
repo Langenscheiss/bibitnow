@@ -485,6 +485,64 @@ code-audit level (browser-based exercising of those features is the only work le
 there); the "re-verify affected sites" item was separately closed by the actual
 re-testing recorded in `MIGRATION_TEST_MATRIX.md`, not by this audit.
 
+### General security audit — no commit, verification only
+Requested separately from the ship-readiness audit above: a broader pass looking for
+security issues, not just MV3-compatibility ones. Covered permissions minimality,
+XSS surface (`innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write`), `eval`/
+`new Function`, CSP, message-passing trust boundaries (`chrome.runtime.onMessage`
+sender checks, `externally_connectable`, `window.postMessage`), outbound network
+requests (looking for unexpected third-party/telemetry endpoints), `chrome.storage`
+contents, and hardcoded secrets.
+
+**Overall picture is good**: permissions are minimal (`activeTab`, `storage`,
+`scripting`; `clipboardWrite` and the Springer host permission are both optional and
+requested only via genuine user gesture); no `content_scripts` are declared in the
+manifest at all, so nothing runs on a page until the user actually invokes the
+extension (confirmed against the MV2 baseline too, see the ship-readiness audit
+above); there is no live `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write`
+anywhere in the codebase (one dead comment referencing `.innerHTML` in
+`background_resources.js`, not live code) — page-extracted citation data that reaches
+the popup UI goes through `<textarea>.value`, which Chrome never parses as HTML;
+no `eval`/`new Function`; no CSP override (MV3's mandatory default is strict); no
+`externally_connectable` and no `window.postMessage` anywhere, so the message-passing
+surface is internal to the extension; no unexpected outbound network requests (the
+only cross-origin fetch is the already-documented, permission-gated
+`citation-needed.springer.com` endpoint); `chrome.storage` holds only extension
+preferences and ephemeral tab bookkeeping, nothing sensitive; no hardcoded secrets
+(the one `token`-adjacent hit, `pubmed.js`'s `csrfmiddlewaretoken` selector, reads a
+token *from* PubMed's own page to send back to PubMed, not a credential embedded in
+the extension).
+
+**One finding, pre-existing (confirmed via `git blame` against the MV2 baseline,
+`fb872f9` — not a migration regression)**: `setDOILink()` in `popup_interaction.js`
+has a branch that assigns `bibFieldData[16]` (the extracted "url" field) directly to
+the citation link's `href` with no scheme validation:
+`else if (googleScholar != -2 && bibFieldData[30]["citation_url"] != 0) { href =
+bibFieldData[16]; ...; doiLink.href = href; }`. The *generic* extractor
+(`bib_meta.js`) deliberately leaves this field's query list empty — its own comment
+reads "EMPTY by default due to security reasons!" — and falls back to
+`window.location.href`, validated against `/^http[s]?:\/\//`. But 13 site-specific
+prefselectors override that empty list to pull the value straight from page content
+instead: `arxiv`, `jstor`, `biorxiv`, `acm`, `google-book`, `wiki`, `cpl`, `degruyter`,
+`jeulan`, `nytimes`, `oup`, `amazon`, `washingtonpost` — mostly `og:url`/
+`citation_abstract_html_url` meta tags or `link[rel=canonical]`, one (`biorxiv`) an
+`innerText` scrape — none of them re-applying the scheme check. A page matched to one
+of these adjusters could set e.g. `<meta property="og:url" content="javascript:...">`
+and have that string land, unvalidated, in the popup's `href`.
+
+Practical exploitability looks low but not zero: the link has `target="_blank"`
+(Chrome generally doesn't execute a `javascript:` href when opening via a new-tab
+navigation) and, independently, MV3's mandatory strict CSP for extension pages
+(`script-src 'self'`, no override in this manifest) should block `javascript:` URL
+execution on click per the CSP3 spec's handling of the `javascript:` scheme. So this
+is likely inert against current Chrome — but both protections are incidental platform
+behavior, not something this code enforces itself, and this extension's source tree
+also contains a separate Opera build (`fullSource/BibItNowOpera/`, out of scope for
+this migration) plus at least one Safari-specific comment elsewhere in the Chrome
+build, so cross-browser CSP/URL-scheme enforcement isn't something to lean on
+long-term. Not fixed as part of this audit (verification only, per the same convention
+as the other audit entries) — see "Outstanding work" below.
+
 <!-- Add new entries above this line, most recent last. -->
 
 ---
@@ -513,3 +571,9 @@ effort found. What's left is breadth, not known migration bugs:
   pattern already covering the SW-restart case). Not yet individually clicked through in
   Chrome the way extraction and dynamic download were — lower-risk than a functional
   unknown, since the code path is shared with what's already been tested, but still open.
+- **Unsanitized `doiLink.href` assignment** found by the general security audit above —
+  pre-existing (predates this migration), likely inert under MV3's CSP + `target=
+  "_blank"`, but not defended by the extension's own code. Fix: apply the same
+  `/^http[s]?:\/\//` check the generic fallback already uses before every
+  `doiLink.href = href` / `redirectionLink.href = ...` assignment in
+  `setDOILink()`/`setRedirectionLink()` (`popup_interaction.js`).
